@@ -16,3 +16,11 @@
 **/bin/
 **/obj/
 *.log
+/.dev-assets/node_modules/
+
+# Extracted releases and superseded local packages (keep the current release ZIP)
+/COREARC_PowerPoint_Tools_v*/
+/COREARC_PowerPoint_Tools_v0.3.zip
+/COREARC_PowerPoint_Tools_v0.3.1.zip
+/COREARC_PowerPoint_Tools_v0.4-rc1.zip
+/COREARC_PowerPoint_Tools_v0.4.1.zip

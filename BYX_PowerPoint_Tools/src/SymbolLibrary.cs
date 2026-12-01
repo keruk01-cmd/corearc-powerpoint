@@ -2,20 +2,42 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Byx.PowerPointTools
 {
     internal sealed class SymbolItem
     {
-        public string Name, File, Preview;
+        public string Name, File, Preview, Category, Keywords, Kind, Style;
         public bool Native;
     }
 
     internal sealed class SymbolLibrary
     {
         private readonly string root;
+        private readonly bool templates;
+        private static readonly Dictionary<string,string> displayHashes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        internal static IEnumerable<SymbolItem> DisplayItems(IEnumerable<SymbolItem> items,string category)
+        {
+            var concepts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var hashes=new HashSet<string>(StringComparer.Ordinal);
+            foreach(var item in items.OrderBy(x=>x.Category.StartsWith("건축 프로그램") || x.Category.StartsWith("교통")?0:1).ThenBy(x=>x.Style=="rounded"?0:1)) {
+                if(item.Kind=="icon") {
+                    if((string.IsNullOrEmpty(category) || category=="전체") && !concepts.Add(Path.GetFileNameWithoutExtension(item.File)))continue;
+                    string key=item.File+"|"+File.GetLastWriteTimeUtc(item.File).Ticks,hash;
+                    if(!displayHashes.TryGetValue(key,out hash)) {
+                        using(var stream=File.OpenRead(item.File))using(var sha=System.Security.Cryptography.SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(stream));
+                        if(displayHashes.Count>4096)displayHashes.Clear();displayHashes[key]=hash;
+                    }
+                    if(!hashes.Add(hash))continue;
+                }
+                yield return item;
+            }
+        }
         public SymbolLibrary() : this(Path.Combine(PowerPointSession.Home, "library")) { }
-        internal SymbolLibrary(string directory) { root = Path.GetFullPath(directory); }
+        internal SymbolLibrary(string directory) : this(directory, false) { }
+        internal SymbolLibrary(string directory, bool templateLibrary) { root = Path.GetFullPath(directory); templates = templateLibrary; }
         public void Open()
         {
             Directory.CreateDirectory(root);
@@ -35,23 +57,55 @@ namespace Byx.PowerPointTools
         public IEnumerable<SymbolItem> Read()
         {
             if (!Directory.Exists(root)) return Enumerable.Empty<SymbolItem>();
-            MigrateLegacy();
-            var result = Directory.GetFiles(root).Where(IsAsset).Select(file => new SymbolItem {
-                Name = Path.GetFileNameWithoutExtension(file), File = file,
-                Native = Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase),
-                Preview = Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase) ?
-                    Path.Combine(root, ".previews", Path.GetFileName(file) + ".png") : file }).ToList();
-            // Read existing v0.1 libraries without deleting or moving the user's data.
-            foreach (string folder in Directory.GetDirectories(root).Where(x => !Path.GetFileName(x).StartsWith(".")))
+            if (!templates) MigrateLegacy();
+            return ReadFolder(root).OrderBy(x => x.Category).ThenBy(x => x.Name).ToList();
+        }
+
+        private IEnumerable<SymbolItem> ReadFolder(string folder)
+        {
+            foreach (string file in Directory.GetFiles(folder).Where(IsSupported))
             {
-                string label = Path.Combine(folder, "name.txt");
-                string file = Directory.GetFiles(folder, "symbol.*").FirstOrDefault(IsAsset);
-                if (file == null || !File.Exists(label)) continue;
-                bool native = Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase);
-                result.Add(new SymbolItem { Name = File.ReadAllText(label), File = file, Native = native,
-                    Preview = native ? Path.Combine(folder, "preview.png") : file });
+                bool native = new[] { ".pptx", ".potx" }.Contains(Path.GetExtension(file).ToLowerInvariant());
+                bool recipe=Path.GetExtension(file).Equals(".symbol",StringComparison.OrdinalIgnoreCase);
+                string keywords = file + ".keywords.txt";
+                var item = new SymbolItem { Name = Path.GetFileNameWithoutExtension(file), File = file, Native = native,Kind="",Style="",
+                    Category = folder == root ? (templates ? "내 양식" : "내 심볼") : folder.Substring(root.Length + 1).Replace('\\', '/'),
+                    Keywords = File.Exists(keywords) ? File.ReadAllText(keywords) : "",
+                    Preview = native || recipe ? Path.Combine(folder, ".previews", Path.GetFileName(file) + ".png") : file };
+                string metadata=recipe?file:file+".asset.xml";
+                if(File.Exists(metadata)) {
+                    try {
+                        using(var reader=XmlReader.Create(metadata,new XmlReaderSettings { DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=65536 })) {
+                            var asset=XDocument.Load(reader).Root;
+                            item.Kind=(string)asset.Attribute("kind")??"";item.Style=(string)asset.Attribute("style")??"";
+                            item.Name=(string)asset.Attribute("name")??item.Name;item.Keywords=(string)asset.Attribute("keywords")??item.Keywords;
+                            item.Category=(string)asset.Attribute("category")??item.Category;
+                        }
+                    } catch(Exception error) { PowerPointSession.Log(error); }
+                }
+                if(item.Category.StartsWith("Google Rounded/")){item.Style="rounded";item.Category=item.Category.Substring("Google Rounded/".Length);}
+                else if(item.Category.StartsWith("Google Outlined/")){item.Style="outlined";item.Category=item.Category.Substring("Google Outlined/".Length);}
+                else if(item.Category.StartsWith("COREARC 편집/"))item.Category=item.Category.Substring("COREARC 편집/".Length);
+                yield return item;
             }
-            return result.OrderBy(x => x.Name).ToList();
+            foreach (string child in Directory.GetDirectories(folder).Where(x => !Path.GetFileName(x).StartsWith(".") &&
+                (File.GetAttributes(x) & FileAttributes.ReparsePoint) == 0))
+                foreach (var item in ReadFolder(child)) yield return item;
+        }
+
+        private bool IsSupported(string file)
+        {
+            if (Path.GetFileName(file).StartsWith(".")) return false;
+            return templates ? new[] { ".pptx", ".potx" }.Contains(Path.GetExtension(file).ToLowerInvariant()) : IsAsset(file);
+        }
+
+        internal static bool Matches(SymbolItem item, string category, string query)
+        {
+            if (!string.IsNullOrEmpty(category) && category != "전체" && item.Category != category &&
+                !item.Category.StartsWith(category + "/", StringComparison.OrdinalIgnoreCase)) return false;
+            string text = item.Name + " " + item.Category + " " + item.Keywords;
+            return (query ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .All(word => text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
         private void MigrateLegacy()
@@ -79,7 +133,7 @@ namespace Byx.PowerPointTools
 
         private static bool IsAsset(string file)
         {
-            return new[] { ".png", ".jpg", ".jpeg", ".pptx" }.Contains(Path.GetExtension(file).ToLowerInvariant()) && !Path.GetFileName(file).StartsWith(".");
+            return new[] { ".png", ".jpg", ".jpeg", ".pptx", ".symbol" }.Contains(Path.GetExtension(file).ToLowerInvariant()) && !Path.GetFileName(file).StartsWith(".");
         }
 
         public void Put(string title, string assetName, Action<string, string> write)
@@ -112,6 +166,8 @@ namespace Byx.PowerPointTools
             string trash = Path.Combine(root, ".trash", DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(trash);
             File.Move(full, Path.Combine(trash, Path.GetFileName(full)));
+            if (File.Exists(full + ".keywords.txt")) File.Move(full + ".keywords.txt", Path.Combine(trash, "keywords.txt"));
+            if (File.Exists(full + ".asset.xml")) File.Move(full + ".asset.xml", Path.Combine(trash, "asset.xml"));
             if (item.Preview != item.File && File.Exists(item.Preview))
                 File.Move(item.Preview, Path.Combine(trash, "preview.png"));
         }

@@ -1,0 +1,5 @@
+Google Material Symbols, SVG weight 400; package @material-symbols/svg-400 0.49.0.
+https://github.com/google/material-design-icons
+https://developers.google.com/fonts/docs/material_symbols
+Apache 2.0. PNG derivatives rendered in neutral #202020.
+COREARC editable badges and covers: original code-based artwork for this project.

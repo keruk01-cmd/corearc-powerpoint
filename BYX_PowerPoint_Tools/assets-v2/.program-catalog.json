@@ -1,0 +1,866 @@
+[
+  {
+    "file": "프로그램 확장/교통·항공/rounded/비행기.png",
+    "kind": "icon",
+    "category": "교통·항공",
+    "name": "비행기",
+    "style": "rounded",
+    "keywords": "항공 공항 airplane aircraft"
+  },
+  {
+    "file": "프로그램 확장/교통·항공/outlined/비행기.png",
+    "kind": "icon",
+    "category": "교통·항공",
+    "name": "비행기",
+    "style": "outlined",
+    "keywords": "항공 공항 airplane aircraft"
+  },
+  {
+    "file": "프로그램 확장/교통·항공/rounded/이륙.png",
+    "kind": "icon",
+    "category": "교통·항공",
+    "name": "이륙",
+    "style": "rounded",
+    "keywords": "공항 항공"
+  },
+  {
+    "file": "프로그램 확장/교통·항공/outlined/이륙.png",
+    "kind": "icon",
+    "category": "교통·항공",
+    "name": "이륙",
+    "style": "outlined",
+    "keywords": "공항 항공"
+  },
+  {
+    "file": "프로그램 확장/교통·항공/rounded/착륙.png",
+    "kind": "icon",
+    "category": "교통·항공",
+    "name": "착륙",
+    "style": "rounded",
+    "keywords": "공항 항공"
+  },
+  {
+    "file": "프로그램 확장/교통·항공/outlined/착륙.png",
+    "kind": "icon",
+    "category": "교통·항공",
+    "name": "착륙",
+    "style": "outlined",
+    "keywords": "공항 항공"
+  },
+  {
+    "file": "프로그램 확장/교통·수상/rounded/선박.png",
+    "kind": "icon",
+    "category": "교통·수상",
+    "name": "선박",
+    "style": "rounded",
+    "keywords": "배 항구 여객선 ship ferry"
+  },
+  {
+    "file": "프로그램 확장/교통·수상/outlined/선박.png",
+    "kind": "icon",
+    "category": "교통·수상",
+    "name": "선박",
+    "style": "outlined",
+    "keywords": "배 항구 여객선 ship ferry"
+  },
+  {
+    "file": "프로그램 확장/교통·수상/rounded/요트.png",
+    "kind": "icon",
+    "category": "교통·수상",
+    "name": "요트",
+    "style": "rounded",
+    "keywords": "마리나 수상 yacht"
+  },
+  {
+    "file": "프로그램 확장/교통·수상/outlined/요트.png",
+    "kind": "icon",
+    "category": "교통·수상",
+    "name": "요트",
+    "style": "outlined",
+    "keywords": "마리나 수상 yacht"
+  },
+  {
+    "file": "프로그램 확장/교통·수상/rounded/수상주택.png",
+    "kind": "icon",
+    "category": "교통·수상",
+    "name": "수상주택",
+    "style": "rounded",
+    "keywords": "선상 houseboat"
+  },
+  {
+    "file": "프로그램 확장/교통·수상/outlined/수상주택.png",
+    "kind": "icon",
+    "category": "교통·수상",
+    "name": "수상주택",
+    "style": "outlined",
+    "keywords": "선상 houseboat"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/rounded/버스.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "버스",
+    "style": "rounded",
+    "keywords": "대중교통 bus"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/outlined/버스.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "버스",
+    "style": "outlined",
+    "keywords": "대중교통 bus"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/rounded/버스 정류장.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "버스 정류장",
+    "style": "rounded",
+    "keywords": "버스스탑 버스정류장 bus stop"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/outlined/버스 정류장.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "버스 정류장",
+    "style": "outlined",
+    "keywords": "버스스탑 버스정류장 bus stop"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/rounded/기차.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "기차",
+    "style": "rounded",
+    "keywords": "철도 역 train railway"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/outlined/기차.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "기차",
+    "style": "outlined",
+    "keywords": "철도 역 train railway"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/rounded/지하철.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "지하철",
+    "style": "rounded",
+    "keywords": "전철 도시철도"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/outlined/지하철.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "지하철",
+    "style": "outlined",
+    "keywords": "전철 도시철도"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/rounded/트램.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "트램",
+    "style": "rounded",
+    "keywords": "노면전차"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/outlined/트램.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "트램",
+    "style": "outlined",
+    "keywords": "노면전차"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/rounded/환승센터.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "환승센터",
+    "style": "rounded",
+    "keywords": "교통 환승"
+  },
+  {
+    "file": "프로그램 확장/교통·대중교통/outlined/환승센터.png",
+    "kind": "icon",
+    "category": "교통·대중교통",
+    "name": "환승센터",
+    "style": "outlined",
+    "keywords": "교통 환승"
+  },
+  {
+    "file": "프로그램 확장/교통·도로/rounded/택시.png",
+    "kind": "icon",
+    "category": "교통·도로",
+    "name": "택시",
+    "style": "rounded",
+    "keywords": "택시승강장"
+  },
+  {
+    "file": "프로그램 확장/교통·도로/outlined/택시.png",
+    "kind": "icon",
+    "category": "교통·도로",
+    "name": "택시",
+    "style": "outlined",
+    "keywords": "택시승강장"
+  },
+  {
+    "file": "프로그램 확장/교통·도로/rounded/공항 셔틀.png",
+    "kind": "icon",
+    "category": "교통·도로",
+    "name": "공항 셔틀",
+    "style": "rounded",
+    "keywords": "셔틀버스"
+  },
+  {
+    "file": "프로그램 확장/교통·도로/outlined/공항 셔틀.png",
+    "kind": "icon",
+    "category": "교통·도로",
+    "name": "공항 셔틀",
+    "style": "outlined",
+    "keywords": "셔틀버스"
+  },
+  {
+    "file": "프로그램 확장/교통·도로/rounded/물류 차량.png",
+    "kind": "icon",
+    "category": "교통·도로",
+    "name": "물류 차량",
+    "style": "rounded",
+    "keywords": "트럭 배송"
+  },
+  {
+    "file": "프로그램 확장/교통·도로/outlined/물류 차량.png",
+    "kind": "icon",
+    "category": "교통·도로",
+    "name": "물류 차량",
+    "style": "outlined",
+    "keywords": "트럭 배송"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/rounded/아파트.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "아파트",
+    "style": "rounded",
+    "keywords": "공동주택 주거 apartment"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/outlined/아파트.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "아파트",
+    "style": "outlined",
+    "keywords": "공동주택 주거 apartment"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/rounded/빌라.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "빌라",
+    "style": "rounded",
+    "keywords": "저층 주택 villa"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/outlined/빌라.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "빌라",
+    "style": "outlined",
+    "keywords": "저층 주택 villa"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/rounded/다세대주택.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "다세대주택",
+    "style": "rounded",
+    "keywords": "다세대 공동주택"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/outlined/다세대주택.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "다세대주택",
+    "style": "outlined",
+    "keywords": "다세대 공동주택"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/rounded/단독주택.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "단독주택",
+    "style": "rounded",
+    "keywords": "단독 전원주택"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/outlined/단독주택.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "단독주택",
+    "style": "outlined",
+    "keywords": "단독 전원주택"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/rounded/연립주택.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "연립주택",
+    "style": "rounded",
+    "keywords": "연립 타운하우스"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/outlined/연립주택.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "연립주택",
+    "style": "outlined",
+    "keywords": "연립 타운하우스"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/rounded/주상복합.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "주상복합",
+    "style": "rounded",
+    "keywords": "주거 상업 복합"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/outlined/주상복합.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "주상복합",
+    "style": "outlined",
+    "keywords": "주거 상업 복합"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/rounded/기숙사.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "기숙사",
+    "style": "rounded",
+    "keywords": "학생 숙소 숙박"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·주거/outlined/기숙사.png",
+    "kind": "icon",
+    "category": "건축 프로그램·주거",
+    "name": "기숙사",
+    "style": "outlined",
+    "keywords": "학생 숙소 숙박"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/rounded/어린이집.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "어린이집",
+    "style": "rounded",
+    "keywords": "보육 어린이 유아 daycare"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/outlined/어린이집.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "어린이집",
+    "style": "outlined",
+    "keywords": "보육 어린이 유아 daycare"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/rounded/유치원.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "유치원",
+    "style": "rounded",
+    "keywords": "유아 교육 kindergarten"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/outlined/유치원.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "유치원",
+    "style": "outlined",
+    "keywords": "유아 교육 kindergarten"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/rounded/학교.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "학교",
+    "style": "rounded",
+    "keywords": "초등학교 초등 교육 school"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/outlined/학교.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "학교",
+    "style": "outlined",
+    "keywords": "초등학교 초등 교육 school"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/rounded/중학교.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "중학교",
+    "style": "rounded",
+    "keywords": "중등 교육 middle school"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/outlined/중학교.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "중학교",
+    "style": "outlined",
+    "keywords": "중등 교육 middle school"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/rounded/고등학교.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "고등학교",
+    "style": "rounded",
+    "keywords": "고등 교육 high school"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/outlined/고등학교.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "고등학교",
+    "style": "outlined",
+    "keywords": "고등 교육 high school"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/rounded/대학교.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "대학교",
+    "style": "rounded",
+    "keywords": "대학 캠퍼스 university"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/outlined/대학교.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "대학교",
+    "style": "outlined",
+    "keywords": "대학 캠퍼스 university"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/rounded/도서관.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "도서관",
+    "style": "rounded",
+    "keywords": "도서 열람 독서"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·교육/outlined/도서관.png",
+    "kind": "icon",
+    "category": "건축 프로그램·교육",
+    "name": "도서관",
+    "style": "outlined",
+    "keywords": "도서 열람 독서"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/rounded/사우나.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "사우나",
+    "style": "rounded",
+    "keywords": "싸우나 sauna"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/outlined/사우나.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "사우나",
+    "style": "outlined",
+    "keywords": "싸우나 sauna"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/rounded/찜질방.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "찜질방",
+    "style": "rounded",
+    "keywords": "찜질 스파 spa"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/outlined/찜질방.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "찜질방",
+    "style": "outlined",
+    "keywords": "찜질 스파 spa"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/rounded/목욕탕.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "목욕탕",
+    "style": "rounded",
+    "keywords": "공중목욕 bath"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/outlined/목욕탕.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "목욕탕",
+    "style": "outlined",
+    "keywords": "공중목욕 bath"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/rounded/샤워실.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "샤워실",
+    "style": "rounded",
+    "keywords": "샤워 shower"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/outlined/샤워실.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "샤워실",
+    "style": "outlined",
+    "keywords": "샤워 shower"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/rounded/수영장.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "수영장",
+    "style": "rounded",
+    "keywords": "수영 스포츠"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·휴양/outlined/수영장.png",
+    "kind": "icon",
+    "category": "건축 프로그램·휴양",
+    "name": "수영장",
+    "style": "outlined",
+    "keywords": "수영 스포츠"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·업무/rounded/회사.png",
+    "kind": "icon",
+    "category": "건축 프로그램·업무",
+    "name": "회사",
+    "style": "rounded",
+    "keywords": "기업 오피스 업무 office"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·업무/outlined/회사.png",
+    "kind": "icon",
+    "category": "건축 프로그램·업무",
+    "name": "회사",
+    "style": "outlined",
+    "keywords": "기업 오피스 업무 office"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·업무/rounded/사무실.png",
+    "kind": "icon",
+    "category": "건축 프로그램·업무",
+    "name": "사무실",
+    "style": "rounded",
+    "keywords": "사무 업무"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·업무/outlined/사무실.png",
+    "kind": "icon",
+    "category": "건축 프로그램·업무",
+    "name": "사무실",
+    "style": "outlined",
+    "keywords": "사무 업무"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·업무/rounded/회의실.png",
+    "kind": "icon",
+    "category": "건축 프로그램·업무",
+    "name": "회의실",
+    "style": "rounded",
+    "keywords": "회의 미팅"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·업무/outlined/회의실.png",
+    "kind": "icon",
+    "category": "건축 프로그램·업무",
+    "name": "회의실",
+    "style": "outlined",
+    "keywords": "회의 미팅"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/rounded/판매시설.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "판매시설",
+    "style": "rounded",
+    "keywords": "상업 판매 유통"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/outlined/판매시설.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "판매시설",
+    "style": "outlined",
+    "keywords": "상업 판매 유통"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/rounded/소매점.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "소매점",
+    "style": "rounded",
+    "keywords": "소매 매장 retail"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/outlined/소매점.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "소매점",
+    "style": "outlined",
+    "keywords": "소매 매장 retail"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/rounded/편의점.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "편의점",
+    "style": "rounded",
+    "keywords": "생활 편의"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/outlined/편의점.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "편의점",
+    "style": "outlined",
+    "keywords": "생활 편의"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/rounded/음식점.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "음식점",
+    "style": "rounded",
+    "keywords": "식당 레스토랑 restaurant"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/outlined/음식점.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "음식점",
+    "style": "outlined",
+    "keywords": "식당 레스토랑 restaurant"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/rounded/카페.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "카페",
+    "style": "rounded",
+    "keywords": "커피 cafe"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/outlined/카페.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "카페",
+    "style": "outlined",
+    "keywords": "커피 cafe"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/rounded/소품점.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "소품점",
+    "style": "rounded",
+    "keywords": "소품 잡화 생활용품"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/outlined/소품점.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "소품점",
+    "style": "outlined",
+    "keywords": "소품 잡화 생활용품"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/rounded/패션 매장.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "패션 매장",
+    "style": "rounded",
+    "keywords": "패션 의류 옷 fashion"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/outlined/패션 매장.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "패션 매장",
+    "style": "outlined",
+    "keywords": "패션 의류 옷 fashion"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/rounded/쇼핑몰.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "쇼핑몰",
+    "style": "rounded",
+    "keywords": "백화점 복합쇼핑"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·상업/outlined/쇼핑몰.png",
+    "kind": "icon",
+    "category": "건축 프로그램·상업",
+    "name": "쇼핑몰",
+    "style": "outlined",
+    "keywords": "백화점 복합쇼핑"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·문화/rounded/전시장.png",
+    "kind": "icon",
+    "category": "건축 프로그램·문화",
+    "name": "전시장",
+    "style": "rounded",
+    "keywords": "전시 갤러리 exhibition"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·문화/outlined/전시장.png",
+    "kind": "icon",
+    "category": "건축 프로그램·문화",
+    "name": "전시장",
+    "style": "outlined",
+    "keywords": "전시 갤러리 exhibition"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·문화/rounded/미술관.png",
+    "kind": "icon",
+    "category": "건축 프로그램·문화",
+    "name": "미술관",
+    "style": "rounded",
+    "keywords": "미술 아트 art gallery"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·문화/outlined/미술관.png",
+    "kind": "icon",
+    "category": "건축 프로그램·문화",
+    "name": "미술관",
+    "style": "outlined",
+    "keywords": "미술 아트 art gallery"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·문화/rounded/박물관.png",
+    "kind": "icon",
+    "category": "건축 프로그램·문화",
+    "name": "박물관",
+    "style": "rounded",
+    "keywords": "전시 역사 museum"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·문화/outlined/박물관.png",
+    "kind": "icon",
+    "category": "건축 프로그램·문화",
+    "name": "박물관",
+    "style": "outlined",
+    "keywords": "전시 역사 museum"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·공공/rounded/청사.png",
+    "kind": "icon",
+    "category": "건축 프로그램·공공",
+    "name": "청사",
+    "style": "rounded",
+    "keywords": "관공서 행정 시청 구청"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·공공/outlined/청사.png",
+    "kind": "icon",
+    "category": "건축 프로그램·공공",
+    "name": "청사",
+    "style": "outlined",
+    "keywords": "관공서 행정 시청 구청"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·공공/rounded/경찰서.png",
+    "kind": "icon",
+    "category": "건축 프로그램·공공",
+    "name": "경찰서",
+    "style": "rounded",
+    "keywords": "경찰 치안"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·공공/outlined/경찰서.png",
+    "kind": "icon",
+    "category": "건축 프로그램·공공",
+    "name": "경찰서",
+    "style": "outlined",
+    "keywords": "경찰 치안"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·공공/rounded/소방서.png",
+    "kind": "icon",
+    "category": "건축 프로그램·공공",
+    "name": "소방서",
+    "style": "rounded",
+    "keywords": "소방 안전"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·공공/outlined/소방서.png",
+    "kind": "icon",
+    "category": "건축 프로그램·공공",
+    "name": "소방서",
+    "style": "outlined",
+    "keywords": "소방 안전"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·공공/rounded/우체국.png",
+    "kind": "icon",
+    "category": "건축 프로그램·공공",
+    "name": "우체국",
+    "style": "rounded",
+    "keywords": "우편"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·공공/outlined/우체국.png",
+    "kind": "icon",
+    "category": "건축 프로그램·공공",
+    "name": "우체국",
+    "style": "outlined",
+    "keywords": "우편"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·의료/rounded/병원.png",
+    "kind": "icon",
+    "category": "건축 프로그램·의료",
+    "name": "병원",
+    "style": "rounded",
+    "keywords": "종합병원 의료"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·의료/outlined/병원.png",
+    "kind": "icon",
+    "category": "건축 프로그램·의료",
+    "name": "병원",
+    "style": "outlined",
+    "keywords": "종합병원 의료"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·의료/rounded/약국.png",
+    "kind": "icon",
+    "category": "건축 프로그램·의료",
+    "name": "약국",
+    "style": "rounded",
+    "keywords": "약 의약"
+  },
+  {
+    "file": "프로그램 확장/건축 프로그램·의료/outlined/약국.png",
+    "kind": "icon",
+    "category": "건축 프로그램·의료",
+    "name": "약국",
+    "style": "outlined",
+    "keywords": "약 의약"
+  }
+]

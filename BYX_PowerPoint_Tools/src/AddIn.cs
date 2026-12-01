@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Text;
 
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.4.2.0")]
 
 namespace Byx.PowerPointTools
 {
@@ -63,6 +63,7 @@ namespace Byx.PowerPointTools
         [DispId(104)] void OpenImages([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(105)] void OpenSymbols([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(106)] void AddSymbol([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(107)] void OpenTemplates([MarshalAs(UnmanagedType.IDispatch)] object control);
     }
 
     [ComVisible(true), Guid("B975903E-A11B-427C-B155-0872888FC5B7"),
@@ -83,14 +84,18 @@ namespace Byx.PowerPointTools
         private KeyboardHook keyboard;
         private bool showing = true;
         private int ticks;
+        private bool backgroundQueued, creatingPane;
+        private DateTime retryPaneAfter, lastBackgroundErrorAt;
+        private string lastBackgroundError;
         private readonly Guid eventId = new Guid("914934C2-5A91-11CF-8700-00AA0060263B");
         private Action<object> selectionEvent, saveEvent, slideEvent;
-        private bool eventsBound;
+        private int eventsBound;
 
         private sealed class PaneHost
         {
             public dynamic Pane;
             public ToolPane Control;
+            public object Window;
         }
 
         public void OnConnection(object officeApplication, ConnectMode mode, object instance, ref Array custom)
@@ -115,41 +120,51 @@ namespace Byx.PowerPointTools
                 var handle = dispatcher.Handle;
                 keyboard = new KeyboardHook(HandleShortcut);
                 // Never modify PowerPoint selection while its selection-change event is on the stack.
-                selectionEvent = delegate(object value) { Queue(delegate { session.GuardSelection(); var host = ActivePane(false); if (host != null) host.Control.SyncSelection(); }); };
-                slideEvent = delegate(object value) { Queue(delegate { var host = ActivePane(false); if (host != null) host.Control.SyncSelection(); }); };
+                selectionEvent = delegate(object value) { QueueBackground(); };
+                slideEvent = delegate(object value) { QueueBackground(); };
                 saveEvent = delegate(object value) { session.ExportSavedPictures(value); };
                 ComEventsHelper.Combine(application, eventId, 2001, selectionEvent);
+                eventsBound = 1;
                 ComEventsHelper.Combine(application, eventId, 2016, slideEvent);
+                eventsBound = 2;
                 ComEventsHelper.Combine(application, eventId, 2005, saveEvent);
-                eventsBound = true;
+                eventsBound = 3;
                 timer = new Timer { Interval = 600 };
                 timer.Tick += delegate { Tick(); };
                 timer.Start();
             }
-            catch (Exception error) { PowerPointSession.Log(error); }
+            catch (Exception error) { PowerPointSession.Log(error); Stop(); }
         }
 
         private void Stop()
         {
-            if (eventsBound)
-            {
-                try { ComEventsHelper.Remove(application, eventId, 2001, selectionEvent);
-                    ComEventsHelper.Remove(application, eventId, 2016, slideEvent);
-                    ComEventsHelper.Remove(application, eventId, 2005, saveEvent); }
-                catch (Exception error) { PowerPointSession.Log(error); }
-                eventsBound = false;
-            }
+            if (timer != null) timer.Stop();
+            if (eventsBound >= 1) RemoveEvent(2001, selectionEvent);
+            if (eventsBound >= 2) RemoveEvent(2016, slideEvent);
+            if (eventsBound >= 3) RemoveEvent(2005, saveEvent);
+            eventsBound = 0;
+            selectionEvent = saveEvent = slideEvent = null;
             if (keyboard != null) { keyboard.Dispose(); keyboard = null; }
             if (timer != null) { timer.Dispose(); timer = null; }
             if (dispatcher != null) { dispatcher.Dispose(); dispatcher = null; }
             foreach (var host in panes.Values)
             {
                 try { host.Pane.Delete(); }
-                catch (COMException) { }
+                catch (Exception error) { PowerPointSession.Log(error); }
+                finally { if (host.Control != null) host.Control.Dispose(); }
             }
             panes.Clear();
+            if(session!=null) session.CloseThumbnailCache();
             session = null;
             factory = null;
+            application = null;
+            backgroundQueued = false;
+        }
+
+        private void RemoveEvent(int id, Action<object> handler)
+        {
+            try { ComEventsHelper.Remove(application, eventId, id, handler); }
+            catch (Exception error) { PowerPointSession.Log(error); }
         }
 
         public string GetCustomUI(string ribbonId)
@@ -161,16 +176,18 @@ namespace Byx.PowerPointTools
                 "<button id='AddSymbol" + i + "' label='심볼 라이브러리에 추가' onAction='AddSymbol'/>" +
                 "</contextMenu>"));
             return "<customUI xmlns='" + UiNamespace + "'><ribbon><tabs><tab id='ByxTab' label='PPT 도구'>" +
-                "<group id='ByxPanelGroup' label='PowerPoint Tools'>" +
+                "<group id='ByxPanelGroup' label='COREARC PowerPoint Tools'>" +
                 "<button id='ByxPanel' label='도구 패널' onAction='TogglePanel' size='large'/>" +
                 "<button id='ByxImagesTab' label='이미지 관리' onAction='OpenImages'/>" +
                 "<button id='ByxSymbolsTab' label='심볼 라이브러리' onAction='OpenSymbols'/>" +
+                "<button id='CorearcTemplatesTab' label='PPT 양식' onAction='OpenTemplates'/>" +
                 "</group></tab></tabs></ribbon><contextMenus>" + menus + "</contextMenus></customUI>";
         }
 
         private PaneHost ActivePane(bool reveal)
         {
             if (session == null || factory == null) return null;
+            if (creatingPane || (!reveal && DateTime.UtcNow < retryPaneAfter)) return null;
             dynamic window = session.Window();
             if (window == null) return null;
             IntPtr id = PowerPointSession.WindowIdentity((object)window);
@@ -178,23 +195,31 @@ namespace Byx.PowerPointTools
             PaneHost host;
             if (!panes.TryGetValue(id, out host) || host.Control.IsDisposed)
             {
+                PrunePanes();
                 if (host != null)
                 {
                     try { host.Pane.Delete(); }
                     catch (COMException) { }
                     panes.Remove(id);
                 }
-                dynamic pane = factory.CreateCTP("BYX.PowerPointPane", "PowerPoint Tools", (object)window);
-                object control = pane.ContentControl;
-                var content = control as ToolPane;
-                if (content == null)
-                    throw new InvalidOperationException("PowerPoint에서 작업창을 불러오지 못했습니다.");
-                content.Bind(session, path);
-                pane.DockPosition = 2;
-                pane.Width = 445;
-                pane.Visible = reveal || showing;
-                host = new PaneHost { Pane = pane, Control = content };
-                panes[id] = host;
+                dynamic pane = null;
+                creatingPane = true;
+                try {
+                    pane = factory.CreateCTP("BYX.PowerPointPane", "COREARC PowerPoint Tools", (object)window);
+                    object control = pane.ContentControl;
+                    var content = control as ToolPane;
+                    if (content == null) throw new InvalidOperationException("PowerPoint에서 작업창을 불러오지 못했습니다.");
+                    pane.DockPosition = 2; pane.Width = 445;
+                    host = new PaneHost { Pane = pane, Control = content, Window = (object)window };
+                    panes[id] = host;
+                    content.Bind(session, path);
+                    pane.Visible = reveal || showing;
+                } catch {
+                    panes.Remove(id);
+                    if (pane != null) { try { pane.Delete(); } catch (Exception) { } }
+                    retryPaneAfter = DateTime.UtcNow.AddSeconds(5);
+                    throw;
+                } finally { creatingPane = false; }
             }
             else
             {
@@ -211,20 +236,13 @@ namespace Byx.PowerPointTools
             {
                 if (++ticks % 10 == 0)
                 {
-                    var alive = session.OpenWindows();
-                    foreach (IntPtr id in panes.Keys.Where(id => !alive.Contains(id) ||
-                        panes[id].Control.IsDisposed).ToArray())
-                    {
-                        try { panes[id].Pane.Delete(); }
-                        catch (COMException) { }
-                        panes.Remove(id);
-                    }
+                    PrunePanes();
                 }
                 if (session.SlideShowRunning()) return;
                 var host = ActivePane(false);
                 if (host == null) return;
                 session.GuardSelection();
-                try { host.Control.RefreshState(false); host.Control.SyncSelection(); }
+                  try { session.CheckSourceChanges(host.Control.CurrentEntries);host.Control.RefreshState(false); host.Control.SyncSelection(); }
                 catch (Exception error) { session.Say(error.Message); return; }
                 if (session.Auto && KeyboardHook.IdleMilliseconds() >= 4000 && session.IsNormalEditing()
                     && KeyboardHook.IsPowerPointForeground())
@@ -233,13 +251,29 @@ namespace Byx.PowerPointTools
                     session.CheckAutomatically(saved);
                 }
             }
-            catch (Exception error) { PowerPointSession.Log(error); }
+            catch (Exception error) { ReportBackground(error); }
+        }
+
+        private void PrunePanes()
+        {
+            var alive = session.OpenWindows();
+            foreach (IntPtr id in panes.Keys.Where(id => !alive.Contains(id) || panes[id].Control.IsDisposed).ToArray()) {
+                var host=panes[id]; panes.Remove(id);
+                try { host.Pane.Delete(); } catch (COMException) { }
+                finally { if(!host.Control.IsDisposed) host.Control.Dispose(); host.Window=null; }
+            }
         }
 
         public void TogglePanel(object control)
         {
             Run(delegate
             {
+                dynamic window = session.Window();
+                if (window == null) return;
+                PaneHost existing;
+                if (!panes.TryGetValue(PowerPointSession.WindowIdentity((object)window), out existing) || existing.Control.IsDisposed) {
+                    showing = true; ActivePane(true); return;
+                }
                 var host = ActivePane(false);
                 if (host == null) return;
                 showing = !(bool)host.Pane.Visible;
@@ -251,6 +285,7 @@ namespace Byx.PowerPointTools
         public void AddSymbol(object control) { Queue(delegate { var pane = ShowTab(2); if (pane != null) pane.CaptureSymbol(); }); }
 
         public void OpenSymbols(object control) { Run(delegate { ShowTab(2); }); }
+        public void OpenTemplates(object control) { Run(delegate { ShowTab(3); }); }
         public void LockObject(object control) { Queue(delegate { var pane = ShowTab(0); if (pane != null) pane.LockSelection(); }); }
         public void UnlockObject(object control) { Queue(delegate { var pane = ShowTab(0); if (pane != null) pane.UnlockSelected(true); }); }
 
@@ -279,13 +314,40 @@ namespace Byx.PowerPointTools
                 dispatcher.BeginInvoke((MethodInvoker)delegate { Run(action); });
         }
 
+        private void QueueBackground()
+        {
+            if (backgroundQueued || dispatcher == null || dispatcher.IsDisposed || session == null || session.DialogOpen || session.Busy) return;
+            backgroundQueued = true;
+            dispatcher.BeginInvoke((MethodInvoker)delegate {
+                backgroundQueued = false;
+                if (session == null || session.DialogOpen || session.Busy) return;
+                try {
+                    session.GuardSelection();
+                    var host = ActivePane(false);
+                    if (host != null) host.Control.SyncSelection();
+                } catch (Exception error) { ReportBackground(error); }
+            });
+        }
+
+        private void ReportBackground(Exception error)
+        {
+            string key = error.GetType().FullName + ":" + error.Message;
+            if (key != lastBackgroundError || (DateTime.UtcNow - lastBackgroundErrorAt).TotalSeconds >= 30) {
+                PowerPointSession.Log(error); lastBackgroundError = key; lastBackgroundErrorAt = DateTime.UtcNow;
+            }
+            if (session != null) session.Say("자동 갱신을 보류했습니다. " + error.Message);
+        }
+
         private void Run(Action action)
         {
+            if (session == null || session.DialogOpen || session.Busy) return;
             try { action(); }
             catch (Exception error)
             {
                 PowerPointSession.Log(error);
-                MessageBox.Show(error.Message, "PowerPoint Tools", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                session.DialogOpen = true;
+                try { MessageBox.Show(error.Message, "COREARC PowerPoint Tools", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+                finally { if (session != null) session.DialogOpen = false; }
             }
         }
     }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -42,7 +42,7 @@ namespace Byx.PowerPointTools
         public PowerPointSession(object application)
         {
             app = application;
-            Auto = true;
+            Auto = false;
         }
 
         internal static void Log(Exception error)
@@ -89,6 +89,10 @@ namespace Byx.PowerPointTools
 
         public static IntPtr WindowIdentity(object window)
         {
+            // Prefer the native document-window handle. COM wrappers can be re-created
+            // when focus enters a custom task pane; their pointer is not a durable UI key.
+            try { dynamic value = window; long hwnd = Convert.ToInt64(value.HWND); if(hwnd!=0) return new IntPtr(hwnd); }
+            catch (Exception) { }
             IntPtr identity = Marshal.GetIUnknownForObject(window);
             Marshal.Release(identity);
             return identity;
@@ -269,6 +273,7 @@ namespace Byx.PowerPointTools
             dynamic shape = value;
             try { return (string)shape.Tags.Item(name); }
             catch (COMException) { return null; }
+            catch (ArgumentException) { return null; }
         }
 
         private static dynamic FindShape(object collection, int id)
@@ -276,6 +281,7 @@ namespace Byx.PowerPointTools
             dynamic shapes = collection;
             for (int i = 1; i <= (int)shapes.Count; i++)
             {
+                try {
                 dynamic shape = shapes.Item(i);
                 if ((int)shape.Id == id) return shape;
                 if ((int)shape.Type == 6)
@@ -283,6 +289,8 @@ namespace Byx.PowerPointTools
                     object found = FindShape((object)shape.GroupItems, id);
                     if (found != null) return found;
                 }
+                } catch (ArgumentException) { }
+                catch (COMException) { }
             }
             return null;
         }
@@ -318,21 +326,46 @@ namespace Byx.PowerPointTools
             Say(keys.Count + "개 개체를 잠갔습니다. 플러그인 실행 중 선택을 방지합니다.");
         }
 
+        internal void LockSelectionStrict()
+        {
+            var keys=SelectionKeys();string path=RequireDeck(true);if(path==null)return;
+            DialogOpen=true;
+            try {
+                if(MessageBox.Show("완전 잠금은 클릭·선택·이동을 PowerPoint 자체에서 차단합니다. 적용과 해제 때 현재 문서를 저장하고 자동으로 다시 열며 실행 취소 기록이 초기화됩니다. 프로그램 종료는 필요 없습니다. 계속할까요?","COREARC PowerPoint Tools",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
+            }finally{DialogOpen=false;}
+            Window().Presentation.Save();
+            if(Change(path,package=>{foreach(string key in keys)package.SetLock(key,true);},false)) {
+                InvalidateLive();Say("완전 잠금을 적용했습니다. 해제는 잠금 탭에서 진행하세요.");
+            }
+        }
+
         public void Unlock(IList<ShapeEntry> entries)
         {
-            var legacy = new List<ShapeEntry>();
-            foreach (var entry in entries)
-            {
-                dynamic shape = LiveShape(entry.Key);
-                if (!string.IsNullOrEmpty(ReadTag((object)shape, ImageSource.LockTag))) legacy.Add(entry);
-                else shape.Tags.Delete(FastLockTag);
-            }
+            Unlock(entries, true);
+        }
+
+        internal void Unlock(IList<ShapeEntry> entries, bool confirmPackageChange)
+        {
+            // noSelect blocks Shapes.Item itself, so choose the package path before any COM shape access.
+            var legacy = entries.Where(x => x.PackageLocked).ToList();
             if (legacy.Count > 0)
             {
-                if (MessageBox.Show("이 개체는 이전 버전의 영구 잠금입니다. 이번 해제에 한해 파일을 저장하고 다시 열어야 합니다. 계속할까요?",
-                    "PowerPoint Tools", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
                 string path = RequireDeck(false);
-                Change(path, package => { foreach (var entry in legacy) package.SetLock(entry.Key, false); }, false);
+                if (confirmPackageChange) {
+                    DialogOpen = true;
+                    try {
+                        if (MessageBox.Show("이 개체에는 PowerPoint의 완전 선택 잠금이 적용되어 있습니다. 해제를 위해 현재 문서를 저장하고 자동으로 다시 엽니다. PowerPoint 프로그램 종료는 필요 없으며 실행 취소 기록은 초기화됩니다. 계속할까요?",
+                            "COREARC PowerPoint Tools", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+                    } finally { DialogOpen = false; }
+                }
+                var targets = legacy.Select(x => x.PackageLockKey ?? x.Key).Distinct().ToList();
+                if (!Change(path, package => { foreach (string key in targets) package.SetLock(key, false); }, false)) return;
+                InvalidateLive();
+            }
+            foreach (var entry in entries.Where(x => !x.PackageLocked))
+            {
+                dynamic shape = LiveShape(entry.Key);
+                shape.Tags.Delete(FastLockTag);
             }
             InvalidateLive();
             Say("선택 개체의 잠금을 해제했습니다.");
@@ -401,6 +434,8 @@ namespace Byx.PowerPointTools
 
         public string SourceStatus(string deck, ShapeEntry entry)
         {
+            if (entry.PackageLocked) return "선택 잠금 · 잠금 탭에서 해제";
+            if (entry.Filtered) return "필터 적용 · 갱신 보류";
             if (entry.Source == null) return "포함 / 미관리";
             if (!entry.EditablePicture) return "그룹 내부 · 교체 제한";
             try
@@ -411,11 +446,38 @@ namespace Byx.PowerPointTools
                 string stamp = Stamp(file);
                 if (stamp == null) return "원본 없음 · 포함본 유지";
                 SourceProbe probe;
-                if (probes.TryGetValue(file, out probe) && probe.Stamp == stamp &&
-                    probe.Hash != entry.Hash) return "변경 감지";
+                if (!probes.TryGetValue(file, out probe) || probe.Stamp != stamp)return "변경 확인 중";
+                if (probe.Hash != entry.Hash) return "업데이트 필요";
             }
             catch (Exception) { return "경로 확인"; }
             return ImageSource.Decode(entry.Source).StartsWith("R|", StringComparison.Ordinal) ? "상대경로" : "절대경로";
+        }
+
+        private int sourceProbeCursor;
+        internal bool ProbeSource(string file)
+        {
+            if(file==null || !IsLocal(file))return false;
+            string stamp=Stamp(file);SourceProbe cached;
+            if(stamp==null || (probes.TryGetValue(file,out cached) && cached.Stamp==stamp))return false;
+            string hash;
+            using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+            using(var sha=System.Security.Cryptography.SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","");
+            if(stamp==Stamp(file))probes[file]=new SourceProbe {Stamp=stamp,Hash=hash};
+            return true;
+        }
+        internal void CheckSourceChanges(IList<ShapeEntry> entries)
+        {
+            if(entries==null || entries.Count==0)return;
+            var watch=System.Diagnostics.Stopwatch.StartNew();int checkedCount=0;
+            for(int i=0;i<entries.Count && checkedCount<2 && watch.ElapsedMilliseconds<30;i++) {
+                var entry=entries[sourceProbeCursor++%entries.Count];
+                if(sourceProbeCursor>1000000)sourceProbeCursor=0;
+                if(entry.Source==null || entry.Filtered)continue;
+                try {
+                    string file=ImageSource.Resolve(Deck((object)Window()),entry.Source);
+                    if(ProbeSource(file))checkedCount++;
+                }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+            }
         }
 
         public void CheckAutomatically(IList<ShapeEntry> entries)
@@ -445,7 +507,7 @@ namespace Byx.PowerPointTools
             var resolved = new Dictionary<string, ImageAsset>(StringComparer.OrdinalIgnoreCase);
             var changes = new List<Tuple<ShapeEntry, ImageAsset>>();
             int missing = 0, failed = 0;
-            foreach (var entry in entries.Where(x => x.Source != null && x.EditablePicture))
+            foreach (var entry in entries.Where(x => x.Source != null && x.EditablePicture && !x.Filtered && !x.Locked))
             {
                 try
                 {
@@ -503,7 +565,7 @@ namespace Byx.PowerPointTools
                 try
                 {
                     if (MessageBox.Show("현재 편집 상태를 저장하고 PPT를 다시 열어 변경을 적용합니다.",
-                        "PowerPoint Tools", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
+                        "COREARC PowerPoint Tools", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
                         return false;
                 }
                 finally { DialogOpen = false; }
@@ -610,8 +672,7 @@ namespace Byx.PowerPointTools
             try
             {
                 dynamic slide = temp.Slides.Add(1, 12);
-                source.Copy();
-                dynamic pasted = slide.Shapes.Paste();
+                dynamic pasted = CopyShapes((object)source, (object)slide);
                 ClearLibraryLinkTags((object)pasted);
                 CenterRange((object)pasted, (float)temp.PageSetup.SlideWidth, (float)temp.PageSetup.SlideHeight);
                 temp.SaveAs(output, 24, -2);
@@ -642,8 +703,7 @@ namespace Byx.PowerPointTools
             try
             {
                 dynamic source = temp.Slides.Item(1).Shapes.Range();
-                source.Copy();
-                dynamic pasted = slide.Shapes.Paste();
+                dynamic pasted = CopyShapes((object)source, (object)slide);
                 CenterRange((object)pasted, (float)main.Presentation.PageSetup.SlideWidth,
                     (float)main.Presentation.PageSetup.SlideHeight);
                 pasted.Select(-1);
@@ -661,9 +721,21 @@ namespace Byx.PowerPointTools
                 for (int n = (int)tags.Count; n >= 1; n--)
                 {
                     string name = (string)tags.Name(n);
-                    if (name == ImageSource.SourceTag || name == ImageSource.HashTag) tags.Delete(name);
+                    if (name == ImageSource.SourceTag || name == ImageSource.HashTag || name.StartsWith("COREARC_FILTER_")) tags.Delete(name);
                 }
                 if ((int)shape.Type == 6) ClearLibraryLinkTags((object)shape.GroupItems);
+            }
+        }
+
+        private static dynamic CopyShapes(object range, object destination)
+        {
+            dynamic source = range, slide = destination;
+            for (int attempt = 0; ; attempt++) {
+                try {
+                    source.Copy();
+                    System.Threading.Thread.Sleep(100 + attempt * 100);
+                    return slide.Shapes.Paste();
+                } catch (COMException) { if (attempt >= 3) throw; }
             }
         }
 

@@ -1,0 +1,4 @@
+Lucide 1.85.0: https://lucide.dev/license
+Tabler Icons 3.55.0: https://tabler.io/license
+Original COREARC geometry and cover artwork: created for this project; use and modification permitted.
+PNG renders use dark teal strokes. Original SVGs are in .sources.

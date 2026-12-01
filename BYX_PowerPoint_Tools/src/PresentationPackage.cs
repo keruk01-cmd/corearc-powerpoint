@@ -16,8 +16,10 @@ namespace Byx.PowerPointTools
     internal sealed class ShapeEntry
     {
         public int SlideId, SlideNumber, ShapeId;
-        public string Name, Source, Hash;
+        public string Name, Source, Hash, PackageLockKey;
         public bool Picture, EditablePicture, Locked, TopLevel;
+        public bool Filtered { get; set; }
+        public bool PackageLocked { get; set; }
         public string Key { get { return SlideId + ":" + ShapeId; } }
     }
 
@@ -261,7 +263,7 @@ namespace Byx.PowerPointTools
             }
         }
 
-        private void IndexShapes(string part, int slideId, int number, XElement parent, bool topLevel)
+        private void IndexShapes(string part, int slideId, int number, XElement parent, bool topLevel, string ancestorLock = null)
         {
             foreach (var shape in parent.Elements())
             {
@@ -279,17 +281,24 @@ namespace Byx.PowerPointTools
                 bool picture = shape.Name == P + "pic" && props != null &&
                     !props.Descendants().Any(x => x.Name.LocalName == "videoFile" ||
                         x.Name.LocalName == "audioFile" || x.Name.LocalName == "media");
+                var lockKind = LockKinds[shape.Name.LocalName];
+                var nonVisual = nv.Element(P + lockKind[0]);
+                var lockElement = nonVisual == null ? null : nonVisual.Element(A + lockKind[1]);
+                string noSelect = lockElement == null ? null : (string)lockElement.Attribute("noSelect");
+                bool packageLocked = Tag(node, ImageSource.LockTag) != null || noSelect == "1" || noSelect == "true" || ancestorLock != null;
                 node.Entry = new ShapeEntry
                 {
                     SlideId = slideId, SlideNumber = number, ShapeId = (int)info.Attribute("id"),
                     Name = (string)info.Attribute("name"), TopLevel = topLevel, Picture = picture,
                     EditablePicture = picture && CanReplace(node),
-                    Locked = Tag(node, ImageSource.LockTag) != null, Source = Tag(node, ImageSource.SourceTag),
-                    Hash = Tag(node, ImageSource.HashTag)
+                    Locked = packageLocked || Tag(node, "PPTTOOLS_SELECTION_LOCK") != null, PackageLocked = packageLocked,
+                    PackageLockKey = packageLocked ? (ancestorLock ?? slideId + ":" + (int)info.Attribute("id")) : null,
+                    Source = Tag(node, ImageSource.SourceTag), Hash = Tag(node, ImageSource.HashTag),
+                    Filtered = Tag(node, "COREARC_FILTER_ORIGINAL") != null
                 };
                 nodes.Add(node.Entry.Key, node);
                 items.Add(node.Entry);
-                if (shape.Name == P + "grpSp") IndexShapes(part, slideId, number, shape, false);
+                if (shape.Name == P + "grpSp") IndexShapes(part, slideId, number, shape, false, node.Entry.PackageLockKey);
             }
         }
 
@@ -386,7 +395,7 @@ namespace Byx.PowerPointTools
             if (locked == node.Entry.Locked) return;
             var kind = LockKinds[node.Shape.Name.LocalName];
             var nonVisual = node.Nv.Element(P + kind[0]);
-            if (!node.Entry.TopLevel || nonVisual == null || node.Nv.Element(P + "nvPr") == null)
+            if ((locked && !node.Entry.TopLevel) || nonVisual == null || node.Nv.Element(P + "nvPr") == null)
                 throw new InvalidOperationException("슬라이드의 그림, 도형, 텍스트 상자 또는 그룹 전체를 선택해 주세요.");
             var flags = new[] { "noSelect", "noMove", "noResize", "noGrp" }.Concat(kind.Skip(2)).ToArray();
             var lockElement = nonVisual.Element(A + kind[1]);
@@ -405,19 +414,23 @@ namespace Byx.PowerPointTools
             }
             else
             {
-                var original = Tag(node, ImageSource.LockTag).Split('|');
-                if (original.Length != flags.Length + 1)
-                    throw new InvalidDataException("잠금 정보를 읽을 수 없습니다.");
-                if (lockElement != null)
+                string legacy = Tag(node, ImageSource.LockTag);
+                if (legacy != null)
                 {
-                    for (int i = 0; i < flags.Length; i++)
-                        lockElement.SetAttributeValue(flags[i], original[i + 1] == "-" ? null : original[i + 1]);
-                    if (original[0] == "1" && !lockElement.HasAttributes && !lockElement.HasElements)
-                        lockElement.Remove();
+                    var original = legacy.Split('|');
+                    if (original.Length != flags.Length + 1) throw new InvalidDataException("잠금 정보를 읽을 수 없습니다.");
+                    if (lockElement != null) {
+                        for (int i = 0; i < flags.Length; i++)
+                            lockElement.SetAttributeValue(flags[i], original[i + 1] == "-" ? null : original[i + 1]);
+                        if (original[0] == "1" && !lockElement.HasAttributes && !lockElement.HasElements) lockElement.Remove();
+                    }
                 }
-                SetTags(node, new Dictionary<string, string> { { ImageSource.LockTag, null } });
+                // Explicit unlock also removes a native selection lock without a BYX tag.
+                if (lockElement != null) lockElement.SetAttributeValue("noSelect", null);
+                SetTags(node, new Dictionary<string, string> { { ImageSource.LockTag, null }, { "PPTTOOLS_SELECTION_LOCK", null } });
             }
             node.Entry.Locked = locked;
+            node.Entry.PackageLocked = locked;
             dirty.Add(node.Part);
         }
 
@@ -469,6 +482,38 @@ namespace Byx.PowerPointTools
             if (entry == null || entry.Length > 128L * 1024 * 1024) return null;
             using (var input = entry.Open())
             using (var output = new MemoryStream()) { input.CopyTo(output); return output.ToArray(); }
+        }
+
+        internal Image PictureThumbnail(string key, int width, int height)
+        {
+            string extension; byte[] bytes=ImageBytes(key,out extension);
+            if(bytes==null) return null;
+            var node=Node(key);
+            var fill=node.Shape.Element(P+"blipFill");
+            var crop=fill==null?null:fill.Element(A+"srcRect");
+            Func<string,double> edge=name=>crop==null?0:((double?)crop.Attribute(name)??0)/100000.0;
+            var transform=node.Shape.Element(P+"spPr");
+            var xfrm=transform==null?null:transform.Element(A+"xfrm");
+            var extent=xfrm==null?null:xfrm.Element(A+"ext");
+            using(var stream=new MemoryStream(bytes))
+            using(var source=Image.FromStream(stream)) {
+                float l=(float)edge("l"),t=(float)edge("t"),r=(float)edge("r"),b=(float)edge("b");
+                float cw=Math.Max(.01f,source.Width*(1-l-r)),ch=Math.Max(.01f,source.Height*(1-t-b));
+                double ratio=extent==null?cw/ch:((double?)extent.Attribute("cx")??cw)/Math.Max(1,(double?)extent.Attribute("cy")??ch);
+                  if(ratio<=0 || double.IsNaN(ratio) || double.IsInfinity(ratio))ratio=1;
+                  float angle=xfrm==null?0:(float)(((double?)xfrm.Attribute("rot")??0)/60000.0);
+                  double radians=angle*Math.PI/180,cos=Math.Abs(Math.Cos(radians)),sin=Math.Abs(Math.Sin(radians));
+                  double scale=Math.Min(width/(ratio*cos+sin),height/(ratio*sin+cos));
+                  float dw=(float)(ratio*scale),dh=(float)scale;
+                var bitmap=new Bitmap(width,height);
+                using(var g=Graphics.FromImage(bitmap)) {
+                    g.Clear(Color.White);g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                      g.TranslateTransform(width/2f,height/2f);g.RotateTransform(angle);
+                      if(xfrm!=null)g.ScaleTransform((string)xfrm.Attribute("flipH")=="1" || (string)xfrm.Attribute("flipH")=="true"?-1:1,(string)xfrm.Attribute("flipV")=="1" || (string)xfrm.Attribute("flipV")=="true"?-1:1);
+                      g.DrawImage(source,new RectangleF(-dw/2,-dh/2,dw,dh),new RectangleF(source.Width*l,source.Height*t,cw,ch),GraphicsUnit.Pixel);
+                }
+                return bitmap;
+            }
         }
 
         private void PruneUnusedMedia()

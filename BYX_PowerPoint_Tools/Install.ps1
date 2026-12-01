@@ -1,4 +1,4 @@
-param([switch] $Remove, [switch] $VerifyOnly)
+﻿param([switch] $Remove, [switch] $VerifyOnly)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -35,9 +35,31 @@ function Remove-Registration {
     }
 }
 
-if (!$VerifyOnly -and (Get-Process -Name POWERPNT -ErrorAction SilentlyContinue)) {
-    throw 'Close PowerPoint completely and run this command again.'
+function Wait-PowerPointExit {
+    param([int] $TimeoutSeconds = 10)
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    $reported = $false
+    do {
+        $running = @(Get-Process -Name POWERPNT -ErrorAction SilentlyContinue)
+        if ($running.Count -eq 0) { return }
+        if (!$reported) {
+            Write-Host 'PowerPoint 종료를 기다리는 중입니다. 열려 있는 문서를 저장하고 PowerPoint를 종료해 주세요.'
+            $reported = $true
+        }
+        if ([DateTime]::UtcNow -ge $deadline) { break }
+        Start-Sleep -Milliseconds 500
+    } while ($true)
+    $details = foreach ($process in $running) {
+        $window = if ($process.MainWindowHandle -eq 0) { '표시되는 주 창 없음(문서가 없다는 뜻은 아닙니다)' } else { $process.MainWindowTitle }
+        $started = '확인 불가'
+        try { $started = $process.StartTime.ToString('yyyy-MM-dd HH:mm:ss') } catch { }
+        'PID {0} | 시작: {1} | 창: {2}' -f $process.Id, $started, $window
+    }
+    throw ("PowerPoint 프로세스가 남아 있어 설치/제거를 중단했습니다.`n" + ($details -join "`n") +
+        "`n문서와 저장 대화상자를 확인한 뒤 PowerPoint를 종료하고 다시 실행해 주세요. 창이 없다면 작업 관리자에서 위 PID를 확인하세요. 미저장 작업이 없는지 확인하기 전에는 강제 종료하지 마세요.")
 }
+
+if (!$VerifyOnly) { Wait-PowerPointExit }
 
 if ($Remove) {
     Remove-Registration
@@ -72,8 +94,18 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'The verification program could not be compiled.' }
     & $verify (Join-Path $PSScriptRoot 'checks') $temp
     if ($LASTEXITCODE -ne 0) { throw 'The embedded-image and lock verification did not pass.' }
+    . (Join-Path $PSScriptRoot 'LibraryPack.ps1')
+    Install-LibraryPack (Join-Path $PSScriptRoot 'assets-v2') (Join-Path $temp 'library')
+    $featureCheck = Join-Path $temp 'FeatureCheck.exe'
+    & $compiler /nologo /codepage:65001 /langversion:5 /target:exe "/out:$featureCheck" @referenceArgs @sources (Join-Path $PSScriptRoot 'checks\FeatureCheck.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Feature verification could not be compiled.' }
+    & $featureCheck $temp
+    if ($LASTEXITCODE -ne 0) { throw 'Feature verification failed.' }
     if ($VerifyOnly) { exit 0 }
 
+    # PowerPoint may have started while compilation and verification were running.
+    Wait-PowerPointExit
+    Install-LibraryPack (Join-Path $PSScriptRoot 'assets-v2') (Join-Path $installRoot 'library')
     New-Item -ItemType Directory -Path $binaryRoot -Force | Out-Null
     $installed = Join-Path $binaryRoot 'BYX.PowerPointTools.dll'
     Copy-Item -LiteralPath $build -Destination $installed -Force
@@ -103,7 +135,7 @@ try {
                 }
             }
             Set-RegistryValues $registry $addinKey @{
-                FriendlyName = 'PowerPoint Tools'
+                FriendlyName = 'COREARC PowerPoint Tools'
                 Description = 'Shape locks, embedded image references, and an editable symbol library.'
                 LoadBehavior = [int]3
             }

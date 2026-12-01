@@ -1,0 +1,848 @@
+[
+  {
+    "file": "기본 아이콘/Lucide/위쪽 화살표.png",
+    "name": "위쪽 화살표",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "위 상향 up arrow-up Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/아래쪽 화살표.png",
+    "name": "아래쪽 화살표",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "아래 하향 down arrow-down Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/왼쪽 화살표.png",
+    "name": "왼쪽 화살표",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "왼쪽 left arrow-left Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/오른쪽 화살표.png",
+    "name": "오른쪽 화살표",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "오른쪽 right arrow-right Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/체크.png",
+    "name": "체크",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "확인 완료 check check Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/닫기.png",
+    "name": "닫기",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "취소 삭제 close x Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/추가.png",
+    "name": "추가",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "더하기 plus plus Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/빼기.png",
+    "name": "빼기",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "축소 minus minus Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/검색.png",
+    "name": "검색",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "찾기 search search Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/안내 정보.png",
+    "name": "안내 정보",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "인포 인포메이션 information 안내 info Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/위치.png",
+    "name": "위치",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "장소 핀 location map-pin Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/사람들.png",
+    "name": "사람들",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "사용자 회의 meeting 사람 인원 users Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/주택.png",
+    "name": "주택",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "집 주거 home house home Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/건물.png",
+    "name": "건물",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "건축 building building Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/카페.png",
+    "name": "카페",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "커피 휴게 cafe coffee coffee Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/자동차.png",
+    "name": "자동차",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "주차 주차장 car parking car Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/자전거.png",
+    "name": "자전거",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "자전거보관 bicycle bike bike Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/버스.png",
+    "name": "버스",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "대중교통 bus bus Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/철도.png",
+    "name": "철도",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "역 기차 train train Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/공항.png",
+    "name": "공항",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "비행기 airport plane plane Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/태양.png",
+    "name": "태양",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "햇빛 일조 sun sun Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/밤.png",
+    "name": "밤",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "야간 moon moon Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/구름.png",
+    "name": "구름",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "날씨 cloud cloud Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/나침반.png",
+    "name": "나침반",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "방위 방향 compass north compass Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/시선.png",
+    "name": "시선",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "뷰 조망 view eye eye Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/카메라.png",
+    "name": "카메라",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "촬영 camera camera Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/전화.png",
+    "name": "전화",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "연락 phone phone Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/메일.png",
+    "name": "메일",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "이메일 mail mail Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/일정.png",
+    "name": "일정",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "날짜 calendar calendar Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/시간.png",
+    "name": "시간",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "시계 clock clock Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/와이파이.png",
+    "name": "와이파이",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "인터넷 wifi wifi Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/잠금.png",
+    "name": "잠금",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "보안 lock lock Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/열쇠.png",
+    "name": "열쇠",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "출입 key key Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/별.png",
+    "name": "별",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "강조 즐겨찾기 star star Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/하트.png",
+    "name": "하트",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "관심 heart heart Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/깃발.png",
+    "name": "깃발",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "표식 flag flag Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/식물.png",
+    "name": "식물",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "조경 친환경 leaf leaf Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/나무.png",
+    "name": "나무",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "조경 숲 tree tree-pine Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/물.png",
+    "name": "물",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "수경 물방울 water droplet Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/불.png",
+    "name": "불",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "화재 flame flame Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/식당.png",
+    "name": "식당",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "식사 레스토랑 restaurant utensils Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/숙박.png",
+    "name": "숙박",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "침실 호텔 hotel bedroom bed Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/도서관.png",
+    "name": "도서관",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "책 library book-open Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/교육.png",
+    "name": "교육",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "학교 school education graduation-cap Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/병원.png",
+    "name": "병원",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "의료 hospital hospital Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/상점.png",
+    "name": "상점",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "쇼핑 판매 retail shopping shopping-cart Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/체육.png",
+    "name": "체육",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "헬스 운동 gym dumbbell Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/문화.png",
+    "name": "문화",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "공연 문화시설 culture ticket Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/쓰레기통.png",
+    "name": "쓰레기통",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "폐기물 trash trash Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/재활용.png",
+    "name": "재활용",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "분리수거 recycle recycle Lucide"
+  },
+  {
+    "file": "기본 아이콘/Lucide/접근성.png",
+    "name": "접근성",
+    "category": "기본 아이콘/Lucide",
+    "keywords": "무장애 장애인 accessibility accessibility Lucide"
+  },
+  {
+    "file": "건축 프로그램/Tabler/회의실.png",
+    "name": "회의실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "회의 미팅 meeting conference users-group Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/주차장.png",
+    "name": "주차장",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "주차 parking parking Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/계단.png",
+    "name": "계단",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "stairs stair stairs Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/흡연구역.png",
+    "name": "흡연구역",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "흡연 smoking smoking Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/금연.png",
+    "name": "금연",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "금연 no smoking smoking-no Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/엘리베이터.png",
+    "name": "엘리베이터",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "승강기 elevator lift elevator Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/카페.png",
+    "name": "카페",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "커피 cafe coffee coffee Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/응급실.png",
+    "name": "응급실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "응급 의료 emergency emergency-bed Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/비상구.png",
+    "name": "비상구",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "피난 출구 exit escape door-exit Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/입구.png",
+    "name": "입구",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "출입 entrance entry door-enter Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/로비.png",
+    "name": "로비",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "휴게 대기 라운지 lobby lounge armchair Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/인포메이션.png",
+    "name": "인포메이션",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "안내 인포 정보 information reception info-circle Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/남자 화장실.png",
+    "name": "남자 화장실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "남성 화장실 toilet restroom men man Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/여자 화장실.png",
+    "name": "여자 화장실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "여성 화장실 toilet restroom women woman Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/무장애 시설.png",
+    "name": "무장애 시설",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "장애인 휠체어 accessible wheelchair disabled Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/유아 시설.png",
+    "name": "유아 시설",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "유모차 baby nursery baby-carriage Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/수유실.png",
+    "name": "수유실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "수유 육아 nursing baby-bottle Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/식당.png",
+    "name": "식당",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "식사 restaurant dining tools-kitchen-2 Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/판매시설.png",
+    "name": "판매시설",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "상가 매장 shop retail building-store Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/도서관.png",
+    "name": "도서관",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "독서 책 library books Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/학교.png",
+    "name": "학교",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "교육 school school Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/병원.png",
+    "name": "병원",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "의료 hospital building-hospital Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/은행.png",
+    "name": "은행",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "금융 bank building-bank Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/수영장.png",
+    "name": "수영장",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "수영 pool swimming Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/체육시설.png",
+    "name": "체육시설",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "운동 gym fitness barbell Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/운동장.png",
+    "name": "운동장",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "축구 운동장 sports ball-football Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/조경.png",
+    "name": "조경",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "녹지 정원 landscape garden plant Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/공원.png",
+    "name": "공원",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "숲 공원 park trees Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/반려동물.png",
+    "name": "반려동물",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "애견 pet dog Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/버스 정류장.png",
+    "name": "버스 정류장",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "대중교통 bus stop bus-stop Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/전기차 충전.png",
+    "name": "전기차 충전",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "충전소 ev charging charging-pile Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/자전거 보관소.png",
+    "name": "자전거 보관소",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "자전거 bicycle bike Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/창고.png",
+    "name": "창고",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "물류 보관 storage warehouse building-warehouse Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/기계실.png",
+    "name": "기계실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "설비 냉난방 mechanical hvac air-conditioning Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/전기실.png",
+    "name": "전기실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "전력 electricity bolt Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/서버실.png",
+    "name": "서버실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "통신 데이터 server server Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/세탁실.png",
+    "name": "세탁실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "세탁 laundry wash Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/목욕·샤워실.png",
+    "name": "목욕·샤워실",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "목욕 샤워 shower bath bath Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/숙박시설.png",
+    "name": "숙박시설",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "호텔 침실 hotel bedroom bed Tabler"
+  },
+  {
+    "file": "건축 프로그램/Tabler/전시시설.png",
+    "name": "전시시설",
+    "category": "건축 프로그램/Tabler",
+    "keywords": "미술 전시 exhibition gallery palette Tabler"
+  },
+  {
+    "file": "건축 프로그램/COREARC/기계식 주차장.png",
+    "name": "기계식 주차장",
+    "category": "건축 프로그램/COREARC",
+    "keywords": "기계식 주차 타워 자동 주차 mechanical parking automated stack"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/방위표 1.png",
+    "name": "방위표 1",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "방위표 북쪽 north compass orientation"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/방위표 2.png",
+    "name": "방위표 2",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "방위표 북쪽 north compass orientation"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/방위표 3.png",
+    "name": "방위표 3",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "방위표 북쪽 north compass orientation"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/방위표 4.png",
+    "name": "방위표 4",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "방위표 북쪽 north compass orientation"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/방위표 5.png",
+    "name": "방위표 5",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "방위표 북쪽 north compass orientation"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/방위표 6.png",
+    "name": "방위표 6",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "방위표 북쪽 north compass orientation"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/뷰 방향 0도.png",
+    "name": "뷰 방향 0도",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "뷰 방향 조망 시선 view direction 0"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/뷰 방향 45도.png",
+    "name": "뷰 방향 45도",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "뷰 방향 조망 시선 view direction 45"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/뷰 방향 90도.png",
+    "name": "뷰 방향 90도",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "뷰 방향 조망 시선 view direction 90"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/뷰 방향 135도.png",
+    "name": "뷰 방향 135도",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "뷰 방향 조망 시선 view direction 135"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/뷰 방향 180도.png",
+    "name": "뷰 방향 180도",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "뷰 방향 조망 시선 view direction 180"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/뷰 방향 225도.png",
+    "name": "뷰 방향 225도",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "뷰 방향 조망 시선 view direction 225"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/뷰 방향 270도.png",
+    "name": "뷰 방향 270도",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "뷰 방향 조망 시선 view direction 270"
+  },
+  {
+    "file": "방위·뷰 방향/COREARC/뷰 방향 315도.png",
+    "name": "뷰 방향 315도",
+    "category": "방위·뷰 방향/COREARC",
+    "keywords": "뷰 방향 조망 시선 view direction 315"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 01.png",
+    "name": "번호 배지 01",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 02.png",
+    "name": "번호 배지 02",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 03.png",
+    "name": "번호 배지 03",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 04.png",
+    "name": "번호 배지 04",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 05.png",
+    "name": "번호 배지 05",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 06.png",
+    "name": "번호 배지 06",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 07.png",
+    "name": "번호 배지 07",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 08.png",
+    "name": "번호 배지 08",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 09.png",
+    "name": "번호 배지 09",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 10.png",
+    "name": "번호 배지 10",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 11.png",
+    "name": "번호 배지 11",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/번호 배지 12.png",
+    "name": "번호 배지 12",
+    "category": "강조·버튼/COREARC",
+    "keywords": "번호 순서 강조 배지 badge number"
+  },
+  {
+    "file": "강조·버튼/COREARC/민트 강조 버튼.png",
+    "name": "민트 강조 버튼",
+    "category": "강조·버튼/COREARC",
+    "keywords": "강조 버튼 button callout highlight"
+  },
+  {
+    "file": "강조·버튼/COREARC/민트 강조 마커.png",
+    "name": "민트 강조 마커",
+    "category": "강조·버튼/COREARC",
+    "keywords": "강조 표시 마커 highlight marker"
+  },
+  {
+    "file": "강조·버튼/COREARC/코랄 강조 버튼.png",
+    "name": "코랄 강조 버튼",
+    "category": "강조·버튼/COREARC",
+    "keywords": "강조 버튼 button callout highlight"
+  },
+  {
+    "file": "강조·버튼/COREARC/코랄 강조 마커.png",
+    "name": "코랄 강조 마커",
+    "category": "강조·버튼/COREARC",
+    "keywords": "강조 표시 마커 highlight marker"
+  },
+  {
+    "file": "강조·버튼/COREARC/노랑 강조 버튼.png",
+    "name": "노랑 강조 버튼",
+    "category": "강조·버튼/COREARC",
+    "keywords": "강조 버튼 button callout highlight"
+  },
+  {
+    "file": "강조·버튼/COREARC/노랑 강조 마커.png",
+    "name": "노랑 강조 마커",
+    "category": "강조·버튼/COREARC",
+    "keywords": "강조 표시 마커 highlight marker"
+  },
+  {
+    "file": "강조·버튼/COREARC/하늘 강조 버튼.png",
+    "name": "하늘 강조 버튼",
+    "category": "강조·버튼/COREARC",
+    "keywords": "강조 버튼 button callout highlight"
+  },
+  {
+    "file": "강조·버튼/COREARC/하늘 강조 마커.png",
+    "name": "하늘 강조 마커",
+    "category": "강조·버튼/COREARC",
+    "keywords": "강조 표시 마커 highlight marker"
+  },
+  {
+    "file": "태양·향/COREARC/일조 방향 0도.png",
+    "name": "일조 방향 0도",
+    "category": "태양·향/COREARC",
+    "keywords": "태양 일조 햇빛 향 sun sunlight orientation direction"
+  },
+  {
+    "file": "태양·향/COREARC/일조 방향 45도.png",
+    "name": "일조 방향 45도",
+    "category": "태양·향/COREARC",
+    "keywords": "태양 일조 햇빛 향 sun sunlight orientation direction"
+  },
+  {
+    "file": "태양·향/COREARC/일조 방향 90도.png",
+    "name": "일조 방향 90도",
+    "category": "태양·향/COREARC",
+    "keywords": "태양 일조 햇빛 향 sun sunlight orientation direction"
+  },
+  {
+    "file": "태양·향/COREARC/일조 방향 180도.png",
+    "name": "일조 방향 180도",
+    "category": "태양·향/COREARC",
+    "keywords": "태양 일조 햇빛 향 sun sunlight orientation direction"
+  },
+  {
+    "file": "태양·향/COREARC/일조 방향 270도.png",
+    "name": "일조 방향 270도",
+    "category": "태양·향/COREARC",
+    "keywords": "태양 일조 햇빛 향 sun sunlight orientation direction"
+  },
+  {
+    "file": "태양·향/COREARC/북향.png",
+    "name": "북향",
+    "category": "태양·향/COREARC",
+    "keywords": "건물 향 북향 orientation N"
+  },
+  {
+    "file": "태양·향/COREARC/동향.png",
+    "name": "동향",
+    "category": "태양·향/COREARC",
+    "keywords": "건물 향 동향 orientation E"
+  },
+  {
+    "file": "태양·향/COREARC/남향.png",
+    "name": "남향",
+    "category": "태양·향/COREARC",
+    "keywords": "건물 향 남향 orientation S"
+  },
+  {
+    "file": "태양·향/COREARC/서향.png",
+    "name": "서향",
+    "category": "태양·향/COREARC",
+    "keywords": "건물 향 서향 orientation W"
+  },
+  {
+    "file": "PPT 표지/COREARC/건축 라인 표지 1.png",
+    "name": "건축 라인 표지 1",
+    "category": "PPT 표지/COREARC",
+    "keywords": "건축 표지 커버 배경 architecture cover background 16:9"
+  },
+  {
+    "file": "PPT 표지/COREARC/건축 라인 표지 2.png",
+    "name": "건축 라인 표지 2",
+    "category": "PPT 표지/COREARC",
+    "keywords": "건축 표지 커버 배경 architecture cover background 16:9"
+  },
+  {
+    "file": "PPT 표지/COREARC/건축 라인 표지 3.png",
+    "name": "건축 라인 표지 3",
+    "category": "PPT 표지/COREARC",
+    "keywords": "건축 표지 커버 배경 architecture cover background 16:9"
+  },
+  {
+    "file": "PPT 표지/COREARC/건축 라인 표지 4.png",
+    "name": "건축 라인 표지 4",
+    "category": "PPT 표지/COREARC",
+    "keywords": "건축 표지 커버 배경 architecture cover background 16:9"
+  },
+  {
+    "file": "PPT 표지/COREARC/건축 라인 표지 5.png",
+    "name": "건축 라인 표지 5",
+    "category": "PPT 표지/COREARC",
+    "keywords": "건축 표지 커버 배경 architecture cover background 16:9"
+  },
+  {
+    "file": "PPT 표지/COREARC/건축 라인 표지 6.png",
+    "name": "건축 라인 표지 6",
+    "category": "PPT 표지/COREARC",
+    "keywords": "건축 표지 커버 배경 architecture cover background 16:9"
+  }
+]

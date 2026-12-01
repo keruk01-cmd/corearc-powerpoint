@@ -16,6 +16,9 @@ namespace Byx.PowerPointTools
         private string liveDeck;
         private DateTime liveScan;
         private bool guarding, exporting;
+        private PresentationPackage thumbnailPackage;
+        private string thumbnailPackageStamp;
+        internal void CloseThumbnailCache() { if(thumbnailPackage!=null) thumbnailPackage.Dispose(); thumbnailPackage=null; thumbnailPackageStamp=null; }
         public bool ExportOnSave = true;
         public int Revision { get; private set; }
         public void InvalidateLive() { liveCache = null; Revision++; }
@@ -37,21 +40,29 @@ namespace Byx.PowerPointTools
             if (!force && liveCache != null && path == liveDeck && (DateTime.UtcNow - liveScan).TotalSeconds < 8)
                 return liveCache;
             var result = new List<ShapeEntry>();
+            var blockedSlides = new HashSet<int>();
             dynamic slides = window.Presentation.Slides;
             for (int n = 1; n <= (int)slides.Count; n++)
             {
                 dynamic slide = slides.Item(n);
-                ScanShapes((object)slide.Shapes, (int)slide.SlideID, n, true, result);
+                if (!ScanShapes((object)slide.Shapes, (int)slide.SlideID, n, true, result)) blockedSlides.Add((int)slide.SlideID);
+            }
+            if (blockedSlides.Count > 0) {
+                var known = new HashSet<string>(result.Select(x => x.Key));
+                foreach (var entry in SnapshotEntries((object)window.Presentation))
+                    if (blockedSlides.Contains(entry.SlideId) && (entry.Locked || entry.Picture) && known.Add(entry.Key)) result.Add(entry);
             }
             liveCache = result; liveDeck = path; liveScan = DateTime.UtcNow;
             return result;
         }
 
-        private static void ScanShapes(object collection, int slideId, int number, bool top, List<ShapeEntry> result)
+        private static bool ScanShapes(object collection, int slideId, int number, bool top, List<ShapeEntry> result)
         {
+            bool complete = true;
             dynamic shapes = collection;
             for (int i = 1; i <= (int)shapes.Count; i++)
             {
+                try {
                 dynamic shape = shapes.Item(i);
                 int type = (int)shape.Type;
                 // Only actual PowerPoint pictures, never filled shapes, text, OLE or media.
@@ -66,9 +77,27 @@ namespace Byx.PowerPointTools
                         Picture = picture, EditablePicture = picture && top, Locked = locked,
                         Source = string.IsNullOrEmpty(source) ? null : source,
                         Hash = picture ? ReadTag((object)shape, ImageSource.HashTag) : null });
+                    result[result.Count - 1].Filtered = !string.IsNullOrEmpty(ReadTag((object)shape, FilterOriginal));
+                    result[result.Count - 1].PackageLocked = !string.IsNullOrEmpty(ReadTag((object)shape, ImageSource.LockTag));
                 }
-                if (type == 6) ScanShapes((object)shape.GroupItems, slideId, number, false, result);
+                if (type == 6 && !ScanShapes((object)shape.GroupItems, slideId, number, false, result)) complete = false;
+                } catch (ArgumentException) { complete = false; }
+                catch (COMException) { complete = false; }
             }
+            return complete;
+        }
+
+        private IList<ShapeEntry> SnapshotEntries(object presentation)
+        {
+            dynamic doc = presentation;
+            string path = (string)doc.FullName;
+            if (Convert.ToBoolean(doc.Saved) && IsPptx(path) && File.Exists(path))
+                return Entries(path);
+            string snapshot = Path.Combine(Path.GetTempPath(), "corearc-locks-" + Guid.NewGuid().ToString("N") + ".pptx");
+            try {
+                doc.SaveCopyAs(snapshot, 24);
+                using (var package = new PresentationPackage(snapshot, false)) return package.Items.ToList();
+            } finally { TryDelete(snapshot); }
         }
 
         public HashSet<string> SelectedPictureKeys()
@@ -100,6 +129,7 @@ namespace Byx.PowerPointTools
                 if (blocked) { selection.Unselect(); Say("잠긴 개체입니다. 잠금 목록에서 해제하세요."); }
             }
             catch (COMException) { }
+            catch (ArgumentException) { }
             finally { guarding = false; }
         }
 
@@ -130,7 +160,7 @@ namespace Byx.PowerPointTools
             return false;
         }
 
-        private void ReplaceLivePicture(string key, ImageAsset asset, string reference)
+        private string ReplaceLivePicture(string key, ImageAsset asset, string reference, bool preserveFilter = false)
         {
             dynamic old = LiveShape(key);
             int type = (int)old.Type;
@@ -182,9 +212,13 @@ namespace Byx.PowerPointTools
                 replacement.Tags.Add(ImageSource.SourceTag, reference);
                 replacement.Tags.Add(ImageSource.HashTag, asset.Hash);
                 replacement.Tags.Delete("PPTTOOLS_NO_EXPORT");
+                if (!preserveFilter) {
+                    replacement.Tags.Delete(FilterOriginal); replacement.Tags.Delete(FilterSource); replacement.Tags.Delete(FilterNoExport); replacement.Tags.Delete(FilterSettings);
+                }
                 while ((int)replacement.ZOrderPosition > z + 1) replacement.ZOrder(3);
                 old.Delete(); committed = true;
                 replacement.Select(-1);
+                return entry.SlideId + ":" + (int)replacement.Id;
             }
             finally
             {
@@ -195,12 +229,33 @@ namespace Byx.PowerPointTools
 
         public Image Thumbnail(ShapeEntry entry)
         {
+            dynamic window=Window();
+            string path=Deck((object)window);
+            if(IsPptx(path) && File.Exists(path) && (entry.PackageLocked || Convert.ToBoolean(window.Presentation.Saved))) {
+                try {
+                    string stamp=path+"|"+Stamp(path);
+                    if(thumbnailPackageStamp!=stamp) { CloseThumbnailCache(); thumbnailPackage=new PresentationPackage(path,false); thumbnailPackageStamp=stamp; }
+                    var cached=thumbnailPackage.PictureThumbnail(entry.Key,96,64);
+                    if(cached!=null) return cached;
+                } catch(Exception error) { Log(error); CloseThumbnailCache(); }
+            }
+            if (entry.PackageLocked) {
+                var placeholder = new Bitmap(96,64);
+                using (var g = Graphics.FromImage(placeholder)) {
+                    g.Clear(Color.FromArgb(238,242,240));
+                    using (var font = new Font("Malgun Gothic",10)) g.DrawString("잠금",font,Brushes.DimGray,27,22);
+                }
+                return placeholder;
+            }
             string temp = Path.Combine(Path.GetTempPath(), "pptthumb_" + Guid.NewGuid().ToString("N") + ".png");
             try
             {
                 dynamic shape = LiveShape(entry.Key);
-                shape.Export(temp, 2, 144, 96, 4);
-                using (var image = Image.FromFile(temp)) return new Bitmap(image, 96, 64);
+                double scale=Math.Min(192.0/Math.Max(1,(double)shape.Width),128.0/Math.Max(1,(double)shape.Height));
+                dynamic setup=window.Presentation.PageSetup;
+                // Export dimensions refer to the whole slide, not this picture.
+                shape.Export(temp, 2, Math.Max(1,(int)((double)setup.SlideWidth*scale)),Math.Max(1,(int)((double)setup.SlideHeight*scale)),1);
+                using (var image = Image.FromFile(temp)) return ArtworkColor.Fit(image,96,64);
             }
             finally { TryDelete(temp); }
         }
