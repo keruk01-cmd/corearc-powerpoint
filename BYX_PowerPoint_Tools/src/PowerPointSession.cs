@@ -1,0 +1,679 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace Byx.PowerPointTools
+{
+    internal sealed partial class PowerPointSession
+    {
+        internal static readonly string Home = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BYX", "PowerPointTools");
+        private const int NormalView = 9, SlideView = 1, ShapeSelection = 2, TextSelection = 3;
+        private readonly dynamic app;
+        private readonly Dictionary<string, DeckCache> decks =
+            new Dictionary<string, DeckCache>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, SourceProbe> probes =
+            new Dictionary<string, SourceProbe>(StringComparer.OrdinalIgnoreCase);
+        private DateTime lastAuto, retryAutoAfter;
+        public bool Busy { get; private set; }
+        public bool DialogOpen { get; set; }
+        public bool Auto { get; set; }
+        public string LastLock { get; private set; }
+        public int LastLockSlide { get; private set; }
+        public string LastLockDeck { get; private set; }
+        public string Notice { get; private set; }
+        public int Tab { get; set; }
+        public event Action<string> Message;
+
+        private sealed class DeckCache
+        {
+            public string Stamp;
+            public IList<ShapeEntry> Entries;
+        }
+
+        private sealed class SourceProbe
+        {
+            public string Stamp, Hash;
+        }
+
+        public PowerPointSession(object application)
+        {
+            app = application;
+            Auto = true;
+        }
+
+        internal static void Log(Exception error)
+        {
+            try
+            {
+                Directory.CreateDirectory(Home);
+                string log = Path.Combine(Home, "addin.log");
+                if (File.Exists(log) && new FileInfo(log).Length > 1048576) File.Delete(log);
+                File.AppendAllText(log, DateTime.Now.ToString("s") + " " + error + Environment.NewLine);
+            }
+            catch { }
+        }
+
+        public void Say(string value)
+        {
+            Notice = value;
+            if (Message != null) Message(value);
+        }
+
+        public dynamic Window()
+        {
+            try { return app.ActiveWindow; }
+            catch (COMException) { return null; }
+        }
+
+        public string Deck(object activeWindow)
+        {
+            if (activeWindow == null) return null;
+            dynamic window = activeWindow;
+            dynamic doc = window.Presentation;
+            string path = (string)doc.FullName;
+            return Path.IsPathRooted(path) ? path : null;
+        }
+
+        public HashSet<IntPtr> OpenWindows()
+        {
+            var result = new HashSet<IntPtr>();
+            dynamic windows = app.Windows;
+            for (int i = 1; i <= (int)windows.Count; i++)
+                result.Add(WindowIdentity((object)windows.Item(i)));
+            return result;
+        }
+
+        public static IntPtr WindowIdentity(object window)
+        {
+            IntPtr identity = Marshal.GetIUnknownForObject(window);
+            Marshal.Release(identity);
+            return identity;
+        }
+
+        private static bool IsPptx(string path)
+        {
+            return path != null && string.Equals(Path.GetExtension(path), ".pptx",
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        public string RequireDeck(bool offerSave)
+        {
+            dynamic window = Window();
+            if (window == null) throw new InvalidOperationException("PowerPoint 프레젠테이션을 열어 주세요.");
+            dynamic doc = window.Presentation;
+            string path = Deck((object)window);
+            if (path == null && offerSave)
+            {
+                using (var dialog = new SaveFileDialog
+                {
+                    DefaultExt = "pptx", Filter = "PowerPoint 프레젠테이션 (*.pptx)|*.pptx",
+                    AddExtension = true, FileName = (string)doc.Name
+                })
+                {
+                    DialogOpen = true;
+                    try
+                    {
+                        if (dialog.ShowDialog() != DialogResult.OK) return null;
+                        doc.SaveAs(dialog.FileName, 24, -2);
+                        path = Deck((object)window);
+                    }
+                    finally { DialogOpen = false; }
+                }
+            }
+            if (!IsPptx(path) || !File.Exists(path))
+                throw new InvalidOperationException("먼저 로컬 파일 또는 네트워크 공유에 표준 .pptx로 저장해 주세요.");
+            if (Convert.ToBoolean(doc.ReadOnly))
+                throw new InvalidOperationException("읽기 전용 프레젠테이션입니다.");
+            return path;
+        }
+
+        public bool SlideShowRunning() { return (int)app.SlideShowWindows.Count > 0; }
+
+        public bool IsNormalEditing()
+        {
+            dynamic window = Window();
+            if (window == null) return false;
+            int viewType = (int)window.ViewType;
+            return viewType == NormalView || viewType == SlideView;
+        }
+
+        public bool OwnsEditingWindow(IntPtr target)
+        {
+            if (!IsNormalEditing() || SlideShowRunning() || target == IntPtr.Zero) return false;
+            return KeyboardHook.IsEditorWindow(target);
+        }
+
+        public bool HasShapeSelection()
+        {
+            dynamic window = Window();
+            return window != null && (int)window.Selection.Type == ShapeSelection;
+        }
+
+        public bool HasTextSelection()
+        {
+            dynamic window = Window();
+            return window != null && (int)window.Selection.Type == TextSelection;
+        }
+
+        private dynamic CurrentSlide()
+        {
+            if (!IsNormalEditing()) throw new InvalidOperationException("슬라이드 기본 보기에서 실행해 주세요.");
+            dynamic window = Window();
+            dynamic slide = window.View.Slide;
+            if (slide == null) throw new InvalidOperationException("슬라이드를 선택해 주세요.");
+            return slide;
+        }
+
+        public int CurrentSlideId()
+        {
+            if (!IsNormalEditing()) return 0;
+            return (int)CurrentSlide().SlideID;
+        }
+
+        private dynamic SelectedRange()
+        {
+            if (!HasShapeSelection() && !HasTextSelection()) throw new InvalidOperationException("슬라이드에서 개체를 선택해 주세요.");
+            dynamic window = Window();
+            dynamic selection = window.Selection;
+            if (Convert.ToBoolean(selection.HasChildShapeRange)) return selection.ChildShapeRange;
+            return selection.ShapeRange;
+        }
+
+        private List<string> SelectionKeys()
+        {
+            int id = CurrentSlideId();
+            dynamic range = SelectedRange();
+            var keys = new List<string>();
+            for (int i = 1; i <= (int)range.Count; i++) keys.Add(id + ":" + (int)range.Item(i).Id);
+            return keys;
+        }
+
+        private static string Stamp(string path)
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? info.Length + ":" + info.LastWriteTimeUtc.Ticks : null;
+        }
+
+        public IList<ShapeEntry> Entries(string path)
+        {
+            if (!IsPptx(path)) return new List<ShapeEntry>();
+            string stamp = Stamp(path);
+            if (stamp == null) return new List<ShapeEntry>();
+            DeckCache cache;
+            if (decks.TryGetValue(path, out cache) && cache.Stamp == stamp) return cache.Entries;
+            using (var package = new PresentationPackage(path, false))
+            {
+                IList<ShapeEntry> entries = package.Items.ToList();
+                decks[path] = new DeckCache { Stamp = stamp, Entries = entries };
+                return entries;
+            }
+        }
+
+        public bool HasUnsavedChanges()
+        {
+            dynamic window = Window();
+            return window != null && !Convert.ToBoolean(window.Presentation.Saved);
+        }
+
+        public IList<ShapeEntry> IncludeUnsavedPictures(IList<ShapeEntry> saved)
+        {
+            dynamic window = Window();
+            if (window == null) return saved;
+            dynamic slides = window.Presentation.Slides;
+            var result = new List<ShapeEntry>();
+            var known = saved.ToDictionary(x => x.Key);
+            for (int number = 1; number <= (int)slides.Count; number++)
+            {
+                dynamic slide = slides.Item(number);
+                int id = (int)slide.SlideID;
+                AddLivePictures((object)slide.Shapes, id, number, known, result);
+            }
+            return result;
+        }
+
+        private static void AddLivePictures(object collection, int slideId, int number,
+            Dictionary<string, ShapeEntry> known, List<ShapeEntry> result)
+        {
+            dynamic shapes = collection;
+            for (int i = 1; i <= (int)shapes.Count; i++)
+            {
+                dynamic shape = shapes.Item(i);
+                int type = (int)shape.Type, id = (int)shape.Id;
+                ShapeEntry saved;
+                known.TryGetValue(slideId + ":" + id, out saved);
+                if (type == 13 || type == 11 || (saved != null && saved.Locked))
+                {
+                    bool picture = type == 13 || type == 11;
+                    string source = saved == null && picture ? ReadTag((object)shape, ImageSource.SourceTag) :
+                        (saved == null ? null : saved.Source);
+                    if (string.IsNullOrEmpty(source)) source = null;
+                    result.Add(new ShapeEntry
+                    {
+                        SlideId = slideId, SlideNumber = number, ShapeId = id, Name = (string)shape.Name,
+                        Picture = picture, Locked = saved != null && saved.Locked, Source = source,
+                        Hash = saved == null && source != null ? ReadTag((object)shape, ImageSource.HashTag) :
+                            (saved == null ? null : saved.Hash),
+                        EditablePicture = saved == null ? source != null : saved.EditablePicture
+                    });
+                }
+                if (type == 6) AddLivePictures((object)shape.GroupItems, slideId, number, known, result);
+            }
+        }
+
+        private static string ReadTag(object value, string name)
+        {
+            dynamic shape = value;
+            try { return (string)shape.Tags.Item(name); }
+            catch (COMException) { return null; }
+        }
+
+        private static dynamic FindShape(object collection, int id)
+        {
+            dynamic shapes = collection;
+            for (int i = 1; i <= (int)shapes.Count; i++)
+            {
+                dynamic shape = shapes.Item(i);
+                if ((int)shape.Id == id) return shape;
+                if ((int)shape.Type == 6)
+                {
+                    object found = FindShape((object)shape.GroupItems, id);
+                    if (found != null) return found;
+                }
+            }
+            return null;
+        }
+
+        public void Navigate(ShapeEntry entry, bool select)
+        {
+            dynamic window = Window();
+            if (window == null) return;
+            dynamic slide = window.Presentation.Slides.FindBySlideID(entry.SlideId);
+            if (!IsNormalEditing()) window.ViewType = NormalView;
+            window.View.GotoSlide((int)slide.SlideIndex);
+            if (!select || entry.Locked) return;
+            dynamic shape = FindShape((object)slide.Shapes, entry.ShapeId);
+            if (shape != null)
+            {
+                try { shape.Select(-1); }
+                catch (COMException) { Say("슬라이드 " + entry.SlideNumber + "로 이동했습니다."); }
+            }
+        }
+
+        public void LockSelection()
+        {
+            var keys = SelectionKeys();
+            int slide = CurrentSlideId();
+            foreach (string key in keys)
+            {
+                dynamic shape = LiveShape(key);
+                shape.Tags.Add(FastLockTag, "1");
+            }
+            LastLock = keys.Last(); LastLockSlide = slide; LastLockDeck = Deck((object)Window());
+            Window().Selection.Unselect();
+            InvalidateLive();
+            Say(keys.Count + "개 개체를 잠갔습니다. 플러그인 실행 중 선택을 방지합니다.");
+        }
+
+        public void Unlock(IList<ShapeEntry> entries)
+        {
+            var legacy = new List<ShapeEntry>();
+            foreach (var entry in entries)
+            {
+                dynamic shape = LiveShape(entry.Key);
+                if (!string.IsNullOrEmpty(ReadTag((object)shape, ImageSource.LockTag))) legacy.Add(entry);
+                else shape.Tags.Delete(FastLockTag);
+            }
+            if (legacy.Count > 0)
+            {
+                if (MessageBox.Show("이 개체는 이전 버전의 영구 잠금입니다. 이번 해제에 한해 파일을 저장하고 다시 열어야 합니다. 계속할까요?",
+                    "PowerPoint Tools", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+                string path = RequireDeck(false);
+                Change(path, package => { foreach (var entry in legacy) package.SetLock(entry.Key, false); }, false);
+            }
+            InvalidateLive();
+            Say("선택 개체의 잠금을 해제했습니다.");
+        }
+
+        public void Attach(string pathToImage, bool relative)
+        {
+            var selection = SelectionKeys();
+            if (selection.Count != 1) throw new InvalidOperationException("그림 한 개를 선택해 주세요.");
+            Connect(selection[0], pathToImage, relative);
+        }
+
+        public void Connect(string key, string pathToImage, bool relative)
+        {
+            string path = RequireDeck(true);
+            if (path == null) return;
+            var asset = ImageAsset.Read(pathToImage);
+            string reference = ImageSource.Encode(path, pathToImage, relative);
+            ReplaceLivePicture(key, asset, reference);
+            InvalidateLive();
+            Say("그림을 교체했습니다. 문서를 다시 열지 않고 반영했습니다.");
+        }
+
+        public void InsertManaged(string pathToImage, bool relative)
+        {
+            string path = RequireDeck(true);
+            if (path == null) return;
+            string reference = ImageSource.Encode(path, pathToImage, relative);
+            var asset = ImageAsset.Read(pathToImage);
+            string snapshot = Path.Combine(Path.GetTempPath(), "byx_" + Guid.NewGuid().ToString("N") + "." + asset.Extension);
+            dynamic picture = null;
+            try
+            {
+                File.WriteAllBytes(snapshot, asset.Bytes);
+                picture = InsertPicture(snapshot, asset);
+                picture.Name = Path.GetFileNameWithoutExtension(pathToImage);
+                picture.Tags.Add(ImageSource.SourceTag, reference);
+                picture.Tags.Add(ImageSource.HashTag, asset.Hash);
+            }
+            catch
+            {
+                if (picture != null) picture.Delete();
+                throw;
+            }
+            finally { TryDelete(snapshot); }
+            InvalidateLive();
+            Say("관리 이미지를 삽입했습니다.");
+        }
+
+        public void Detach(ShapeEntry entry)
+        {
+            dynamic shape = LiveShape(entry.Key);
+            shape.Tags.Delete(ImageSource.SourceTag);
+            shape.Tags.Delete(ImageSource.HashTag);
+            shape.Tags.Add("PPTTOOLS_NO_EXPORT", "1");
+            InvalidateLive();
+            Say("연결을 해제했습니다. 포함된 그림은 유지됩니다.");
+        }
+
+        private static bool IsLocal(string path)
+        {
+            if (path.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+            var type = new DriveInfo(Path.GetPathRoot(path)).DriveType;
+            return type != DriveType.Network && type != DriveType.Unknown && type != DriveType.NoRootDirectory;
+        }
+
+        public string SourceStatus(string deck, ShapeEntry entry)
+        {
+            if (entry.Source == null) return "포함 / 미관리";
+            if (!entry.EditablePicture) return "그룹 내부 · 교체 제한";
+            try
+            {
+                string file = ImageSource.Resolve(deck, entry.Source);
+                if (file == null) return "경로 확인";
+                if (!IsLocal(file)) return "네트워크 · 수동 갱신";
+                string stamp = Stamp(file);
+                if (stamp == null) return "원본 없음 · 포함본 유지";
+                SourceProbe probe;
+                if (probes.TryGetValue(file, out probe) && probe.Stamp == stamp &&
+                    probe.Hash != entry.Hash) return "변경 감지";
+            }
+            catch (Exception) { return "경로 확인"; }
+            return ImageSource.Decode(entry.Source).StartsWith("R|", StringComparison.Ordinal) ? "상대경로" : "절대경로";
+        }
+
+        public void CheckAutomatically(IList<ShapeEntry> entries)
+        {
+            if (DateTime.UtcNow < retryAutoAfter || (DateTime.UtcNow - lastAuto).TotalSeconds < 5
+                || entries == null || entries.Count == 0) return;
+            lastAuto = DateTime.UtcNow;
+            dynamic window = Window();
+            if (window == null) return;
+            dynamic doc = window.Presentation;
+            if (!Convert.ToBoolean(doc.Saved) || Convert.ToBoolean(doc.ReadOnly) ||
+                (int)doc.Windows.Count != 1) return;
+            try { RefreshImages(entries, true); }
+            catch (Exception error)
+            {
+                Log(error);
+                retryAutoAfter = DateTime.UtcNow.AddMinutes(1);
+                Say("자동 갱신을 잠시 보류했습니다. " + error.Message);
+            }
+        }
+
+        public void RefreshImages(IList<ShapeEntry> entries, bool automatic)
+        {
+            dynamic window = Window();
+            string path = Deck((object)window);
+            if (!IsPptx(path)) return;
+            var resolved = new Dictionary<string, ImageAsset>(StringComparer.OrdinalIgnoreCase);
+            var changes = new List<Tuple<ShapeEntry, ImageAsset>>();
+            int missing = 0, failed = 0;
+            foreach (var entry in entries.Where(x => x.Source != null && x.EditablePicture))
+            {
+                try
+                {
+                    string source = ImageSource.Resolve(path, entry.Source);
+                    if (source == null || (automatic && !IsLocal(source))) continue;
+                    string stamp = Stamp(source);
+                    if (stamp == null) { missing++; continue; }
+                    ImageAsset asset;
+                    if (!resolved.TryGetValue(source, out asset))
+                    {
+                        SourceProbe probe;
+                        if (automatic && probes.TryGetValue(source, out probe)
+                            && probe.Stamp == stamp && probe.Hash == entry.Hash) continue;
+                        asset = ImageAsset.Read(source);
+                        if (stamp != Stamp(source)) continue;
+                        probes[source] = new SourceProbe { Stamp = stamp, Hash = asset.Hash };
+                        resolved.Add(source, asset);
+                    }
+                    if (asset.Hash != entry.Hash) changes.Add(Tuple.Create(entry, asset));
+                }
+                catch (IOException) { failed++; }
+                catch (UnauthorizedAccessException) { failed++; }
+                catch (ArgumentException) { failed++; }
+                catch (ExternalException) { failed++; }
+            }
+            if (changes.Count > 0)
+            {
+                int updated = 0;
+                foreach (var change in changes)
+                {
+                    try { ReplaceLivePicture(change.Item1.Key, change.Item2, change.Item1.Source); updated++; }
+                    catch (Exception error) { Log(error); failed++; }
+                }
+                InvalidateLive();
+                Say(updated + "개 그림 갱신" + (failed > 0 ? " · 갱신 불가 " + failed : "") + " · 저장하면 파일에 반영됩니다.");
+            }
+            else if (!automatic)
+                Say("갱신할 변경 없음" + (missing > 0 ? " · 원본 없음 " + missing : "") +
+                    (failed > 0 ? " · 읽기 실패 " + failed : ""));
+        }
+
+        private bool Change(string path, Action<PresentationPackage> edit, bool automatic)
+        {
+            if (Busy) return false;
+            dynamic window = Window();
+            dynamic doc = window.Presentation;
+            if (!string.Equals(Deck((object)window), path, StringComparison.OrdinalIgnoreCase)
+                || Convert.ToBoolean(doc.ReadOnly) || SlideShowRunning()) return false;
+            if ((int)doc.Windows.Count != 1)
+                throw new InvalidOperationException("같은 PPT의 창을 하나만 열고 실행해 주세요.");
+            if (!Convert.ToBoolean(doc.Saved))
+            {
+                if (automatic) return false;
+                DialogOpen = true;
+                try
+                {
+                    if (MessageBox.Show("현재 편집 상태를 저장하고 PPT를 다시 열어 변경을 적용합니다.",
+                        "PowerPoint Tools", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
+                        return false;
+                }
+                finally { DialogOpen = false; }
+                doc.Save();
+            }
+            string stamp = Stamp(path);
+            string token = Guid.NewGuid().ToString("N");
+            string directory = Path.GetDirectoryName(path);
+            string stage = Path.Combine(directory, ".byx_" + token + ".pptx");
+            string backup = Path.Combine(directory, ".byx_" + token + ".backup.pptx");
+            int slideId = CurrentSlideId(), view = (int)window.ViewType;
+            bool closed = false, replaced = false;
+            Busy = true;
+            try
+            {
+                File.Copy(path, stage);
+                using (var package = new PresentationPackage(stage, true))
+                {
+                    edit(package);
+                    if (!package.HasChanges) return false;
+                    package.Save();
+                }
+                using (var checkedPackage = new PresentationPackage(stage, false))
+                {
+                    if (checkedPackage.Items.Count == 0)
+                        throw new InvalidDataException("저장 직전 PPT 구조를 확인하지 못했습니다.");
+                }
+                if (Stamp(path) != stamp || !Convert.ToBoolean(doc.Saved))
+                    throw new IOException("작업 중 PPT가 바뀌었습니다. 저장한 뒤 다시 실행해 주세요.");
+                doc.Close();
+                closed = true;
+                if (Stamp(path) != stamp) throw new IOException("PPT 파일이 외부에서 변경됐습니다.");
+                File.Replace(stage, path, backup);
+                replaced = true;
+                decks.Remove(path);
+                dynamic opened = app.Presentations.Open(path, 0, 0, -1);
+                closed = false;
+                RestoreView((object)opened, slideId, view);
+                TryDelete(backup);
+                return true;
+            }
+            catch (Exception error)
+            {
+                if (closed)
+                {
+                    try
+                    {
+                        if (replaced) File.Replace(backup, path, null);
+                        dynamic restored = app.Presentations.Open(path, 0, 0, -1);
+                        RestoreView((object)restored, slideId, view);
+                    }
+                    catch (Exception recovery)
+                    {
+                        Log(recovery);
+                        string detail = File.Exists(backup) ? " 복구본: " + backup : " 파일: " + path;
+                        throw new IOException("PPT를 다시 여는 데 실패했습니다." + detail, error);
+                    }
+                }
+                throw;
+            }
+            finally
+            {
+                TryDelete(stage);
+                Busy = false;
+            }
+        }
+
+        private static void RestoreView(object presentation, int slideId, int view)
+        {
+            try
+            {
+                dynamic doc = presentation;
+                dynamic reopened = doc.Windows.Item(1);
+                if ((int)reopened.ViewType != view) reopened.ViewType = view;
+                if (slideId > 0) reopened.View.GotoSlide((int)doc.Slides.FindBySlideID(slideId).SlideIndex);
+            }
+            catch (Exception error) { Log(error); }
+        }
+
+        internal static void TryDelete(string path)
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public dynamic InsertPicture(string file, ImageAsset asset)
+        {
+            dynamic slide = CurrentSlide();
+            dynamic window = Window();
+            var dimensions = window.Presentation.PageSetup;
+            float width = (float)dimensions.SlideWidth, height = (float)dimensions.SlideHeight;
+            float scale = Math.Min(Math.Min(width * .55f / asset.Width, height * .55f / asset.Height), .75f);
+            float w = asset.Width * scale, h = asset.Height * scale;
+            dynamic shape = slide.Shapes.AddPicture(file, 0, -1, (width - w) * .5f, (height - h) * .5f, w, h);
+            shape.Select(-1);
+            return shape;
+        }
+
+        public void CaptureSymbol(string output, string preview)
+        {
+            dynamic source = SelectedRange();
+            dynamic temp = app.Presentations.Add(0);
+            try
+            {
+                dynamic slide = temp.Slides.Add(1, 12);
+                source.Copy();
+                dynamic pasted = slide.Shapes.Paste();
+                ClearLibraryLinkTags((object)pasted);
+                CenterRange((object)pasted, (float)temp.PageSetup.SlideWidth, (float)temp.PageSetup.SlideHeight);
+                temp.SaveAs(output, 24, -2);
+                try
+                {
+                    if ((int)pasted.Count == 1) pasted.Item(1).Export(preview, 2);
+                    else slide.Export(preview, "PNG", 480);
+                }
+                catch (Exception error) { Log(error); }
+            }
+            finally
+            {
+                temp.Saved = -1;
+                temp.Close();
+            }
+        }
+
+        public void InsertSymbol(string file)
+        {
+            if (!string.Equals(Path.GetExtension(file), ".pptx", StringComparison.OrdinalIgnoreCase))
+            {
+                InsertPicture(file, ImageAsset.Read(file));
+                return;
+            }
+            dynamic slide = CurrentSlide();
+            dynamic main = Window();
+            dynamic temp = app.Presentations.Open(file, -1, 0, 0);
+            try
+            {
+                dynamic source = temp.Slides.Item(1).Shapes.Range();
+                source.Copy();
+                dynamic pasted = slide.Shapes.Paste();
+                CenterRange((object)pasted, (float)main.Presentation.PageSetup.SlideWidth,
+                    (float)main.Presentation.PageSetup.SlideHeight);
+                pasted.Select(-1);
+            }
+            finally { temp.Close(); }
+        }
+
+        private static void ClearLibraryLinkTags(object collection)
+        {
+            dynamic shapes = collection;
+            for (int i = 1; i <= (int)shapes.Count; i++)
+            {
+                dynamic shape = shapes.Item(i);
+                dynamic tags = shape.Tags;
+                for (int n = (int)tags.Count; n >= 1; n--)
+                {
+                    string name = (string)tags.Name(n);
+                    if (name == ImageSource.SourceTag || name == ImageSource.HashTag) tags.Delete(name);
+                }
+                if ((int)shape.Type == 6) ClearLibraryLinkTags((object)shape.GroupItems);
+            }
+        }
+
+        private static void CenterRange(object value, float width, float height)
+        {
+            dynamic range = value;
+            float dx = (width - (float)range.Width) * .5f - (float)range.Left;
+            float dy = (height - (float)range.Height) * .5f - (float)range.Top;
+            range.IncrementLeft(dx);
+            range.IncrementTop(dy);
+        }
+    }
+}

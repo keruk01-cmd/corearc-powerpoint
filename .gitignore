@@ -1,0 +1,18 @@
+# Local review copies and extracted release duplicates
+/review/
+/PowerPoint_Tools/
+/PowerPoint_Tools_v0.2/
+
+# Local test output and one-off development helpers
+/qa/
+**/qa/
+/probe*.pptx
+/probe.ps1
+/test-live.ps1
+/edit-source.cjs
+/edit-ui.cjs
+
+# Build output
+**/bin/
+**/obj/
+*.log
