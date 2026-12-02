@@ -11,6 +11,8 @@
 /test-live.ps1
 /edit-source.cjs
 /edit-ui.cjs
+/.local/
+/PPT-Link-Manager-1.5.9.7-Windows.zip
 
 # Build output
 **/bin/
@@ -24,3 +26,10 @@
 /COREARC_PowerPoint_Tools_v0.3.1.zip
 /COREARC_PowerPoint_Tools_v0.4-rc1.zip
 /COREARC_PowerPoint_Tools_v0.4.1.zip
+/COREARC_PowerPoint_Tools_v0.4.3.zip
+/COREARC_PowerPoint_Tools_v0.4.4.zip
+/COREARC_PowerPoint_Tools_v0.4.5.zip
+/COREARC_PowerPoint_Tools_v0.4.6.zip
+/COREARC_PowerPoint_Tools_v0.4.7.zip
+/COREARC_PowerPoint_Tools_v0.4.8.zip
+/COREARC_PowerPoint_Tools_v0.4.9.zip

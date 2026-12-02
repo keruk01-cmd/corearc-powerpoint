@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,7 +8,8 @@ using System.Windows.Forms;
 using System.Text;
 
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("0.4.2.0")]
+[assembly: AssemblyVersion("0.4.10.0")]
+[assembly: AssemblyInformationalVersion("0.4.10")]
 
 namespace Byx.PowerPointTools
 {
@@ -64,6 +65,14 @@ namespace Byx.PowerPointTools
         [DispId(105)] void OpenSymbols([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(106)] void AddSymbol([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(107)] void OpenTemplates([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(108)] void ReplacePicture([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(109)] void CreateBlock([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(110)] void DetachBlock([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(115)] void GroupObjects([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(111)] void OpenBlocks([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(112)] void RibbonLoaded([MarshalAs(UnmanagedType.IDispatch)] object ribbon);
+        [DispId(113)] [return: MarshalAs(UnmanagedType.VariantBool)] bool LockVisible([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(114)] [return: MarshalAs(UnmanagedType.VariantBool)] bool UnlockVisible([MarshalAs(UnmanagedType.IDispatch)] object control);
     }
 
     [ComVisible(true), Guid("B975903E-A11B-427C-B155-0872888FC5B7"),
@@ -73,16 +82,25 @@ namespace Byx.PowerPointTools
         private const string UiNamespace = "http://schemas.microsoft.com/office/2009/07/customui";
         private static readonly string[] Menus =
         {
-            "ContextMenuPicture", "ContextMenuShape", "ContextMenuObjectsGroup", "ContextMenuText"
+            "ContextMenuPicture", "ContextMenuShape", "ContextMenuObjectsGroup", "ContextMenuTextEdit",
+            "ContextMenuTable", "ContextMenuTableWhole", "ContextMenuChartArea", "ContextMenuChartPlotArea"
         };
         private readonly Dictionary<IntPtr, PaneHost> panes = new Dictionary<IntPtr, PaneHost>();
+        [DispId(115)] public void GroupObjects(object control){Queue(delegate{session.GroupSelection();});}
         private object application;
+        private dynamic ribbonUi;
+        public void RibbonLoaded(object ribbon){ribbonUi=ribbon;}
+        public bool LockVisible(object control){try{return session!=null && session.ContextCanLock();}catch{return false;}}
+        public bool UnlockVisible(object control){try{return session!=null && session.ContextLockedEntries().Count>0;}catch{return false;}}
+        private void InvalidateRibbon(){try{if(ribbonUi!=null)ribbonUi.Invalidate();}catch{}}
         private IPaneFactory factory;
         private PowerPointSession session;
         private Control dispatcher;
         private Timer timer;
         private KeyboardHook keyboard;
-        private bool showing = true;
+        private bool showing;
+        private DateTime lastMaintenance;
+        private DateTime lastBlockCheck;
         private int ticks;
         private bool backgroundQueued, creatingPane;
         private DateTime retryPaneAfter, lastBackgroundErrorAt;
@@ -120,9 +138,13 @@ namespace Byx.PowerPointTools
                 var handle = dispatcher.Handle;
                 keyboard = new KeyboardHook(HandleShortcut);
                 // Never modify PowerPoint selection while its selection-change event is on the stack.
-                selectionEvent = delegate(object value) { QueueBackground(); };
+                selectionEvent = delegate(object value) { InvalidateRibbon();QueueBackground(); };
                 slideEvent = delegate(object value) { QueueBackground(); };
-                saveEvent = delegate(object value) { session.ExportSavedPictures(value); };
+                saveEvent = delegate(object value) {
+                    if(session.Busy || (int)((dynamic)value).Windows.Count==0)return;
+                    var owner=panes.Values.Select(x=>x.Control).FirstOrDefault(x=>!x.IsDisposed && x.Visible);
+                    using(LoadingNotice.Begin(owner,"저장 이미지 연결 확인"))session.ExportSavedPictures(value);
+                };
                 ComEventsHelper.Combine(application, eventId, 2001, selectionEvent);
                 eventsBound = 1;
                 ComEventsHelper.Combine(application, eventId, 2016, slideEvent);
@@ -171,16 +193,21 @@ namespace Byx.PowerPointTools
         {
             string menus = string.Concat(Menus.Select((menu, i) =>
                 "<contextMenu idMso='" + menu + "'>" +
-                "<button id='ByxLock" + i + "' label='개체 잠금' onAction='LockObject'/>" +
-                "<button id='ByxUnlock" + i + "' label='잠금 해제' onAction='UnlockObject'/>" +
+                "<button id='ByxLock" + i + "' label='개체 잠금' onAction='LockObject' getVisible='LockVisible'/>" +
+                "<button id='ByxUnlock" + i + "' label='잠금 해제' onAction='UnlockObject' getVisible='UnlockVisible'/>" +
+                (menu == "ContextMenuPicture" ? "<button id='CorearcReplacePicture' label='이미지 교체…' screentip='비율 유지 · 기존 프레임에 맞춰 크롭' onAction='ReplacePicture'/>" : "") +
                 "<button id='AddSymbol" + i + "' label='심볼 라이브러리에 추가' onAction='AddSymbol'/>" +
+                "<button id='CorearcGroup" + i + "' label='그룹 만들기' onAction='GroupObjects'/>" +
+                "<button id='CorearcCreateBlock" + i + "' label='블록 만들기' onAction='CreateBlock'/>" +
+                "<button id='CorearcDetachBlock" + i + "' label='블록 해제' onAction='DetachBlock'/>" +
                 "</contextMenu>"));
-            return "<customUI xmlns='" + UiNamespace + "'><ribbon><tabs><tab id='ByxTab' label='PPT 도구'>" +
+            return "<customUI xmlns='" + UiNamespace + "' onLoad='RibbonLoaded'><ribbon><tabs><tab id='ByxTab' label='PPT 도구'>" +
                 "<group id='ByxPanelGroup' label='COREARC PowerPoint Tools'>" +
                 "<button id='ByxPanel' label='도구 패널' onAction='TogglePanel' size='large'/>" +
                 "<button id='ByxImagesTab' label='이미지 관리' onAction='OpenImages'/>" +
                 "<button id='ByxSymbolsTab' label='심볼 라이브러리' onAction='OpenSymbols'/>" +
                 "<button id='CorearcTemplatesTab' label='PPT 양식' onAction='OpenTemplates'/>" +
+                "<button id='CorearcBlocksTab' label='블록 관리' onAction='OpenBlocks'/>" +
                 "</group></tab></tabs></ribbon><contextMenus>" + menus + "</contextMenus></customUI>";
         }
 
@@ -195,6 +222,7 @@ namespace Byx.PowerPointTools
             PaneHost host;
             if (!panes.TryGetValue(id, out host) || host.Control.IsDisposed)
             {
+                if(!reveal && !showing)return null;
                 PrunePanes();
                 if (host != null)
                 {
@@ -239,15 +267,24 @@ namespace Byx.PowerPointTools
                     PrunePanes();
                 }
                 if (session.SlideShowRunning()) return;
+
+                session.GuardSelection();
+                if(KeyboardHook.IdleMilliseconds()>=1200 && (DateTime.UtcNow-lastBlockCheck).TotalSeconds>=2 && KeyboardHook.IsPowerPointForeground()) {
+                    lastBlockCheck=DateTime.UtcNow;session.CheckBlocksAutomatically();
+                }
                 var host = ActivePane(false);
                 if (host == null) return;
-                session.GuardSelection();
-                  try { session.CheckSourceChanges(host.Control.CurrentEntries);host.Control.RefreshState(false); host.Control.SyncSelection(); }
+                if(session.ObserveSlideCount())host.Control.RefreshState(false);
+                if(!host.Control.Visible && !session.Auto)return;
+                if(KeyboardHook.IdleMilliseconds()<1200 || (DateTime.UtcNow-lastMaintenance).TotalSeconds<2)return;
+                lastMaintenance=DateTime.UtcNow;
+                  try { if(host.Control.ImagesVisible || session.Auto)session.CheckSourceChanges(host.Control.CurrentEntries);host.Control.RefreshState(false); host.Control.RefreshBlocks(); host.Control.SyncSelection(); }
                 catch (Exception error) { session.Say(error.Message); return; }
                 if (session.Auto && KeyboardHook.IdleMilliseconds() >= 4000 && session.IsNormalEditing()
                     && KeyboardHook.IsPowerPointForeground())
                 {
-                    var saved = host.Control.CurrentEntries;
+                    // Explicit automatic refresh must still discover edits when its pane is hidden.
+                    var saved = session.LiveEntries(false);
                     session.CheckAutomatically(saved);
                 }
             }
@@ -282,12 +319,33 @@ namespace Byx.PowerPointTools
         }
 
         public void OpenImages(object control) { Run(delegate { ShowTab(1); }); }
+        public void ReplacePicture(object control) {
+            Run(delegate {
+                var selected = session.SelectedPictureKeys();
+                if (selected.Count != 1) throw new InvalidOperationException("교체할 그림 한 개를 선택하세요.");
+                string key = selected.First();
+                Queue(delegate {
+                    var pane = ShowTab(1);
+                    if(pane==null)throw new InvalidOperationException("이미지 작업창을 열지 못했습니다. PPT 도구에서 도구패널을 다시 열어 주세요.");
+                    pane.ReplacePictureByKey(key);
+                });
+            });
+        }
         public void AddSymbol(object control) { Queue(delegate { var pane = ShowTab(2); if (pane != null) pane.CaptureSymbol(); }); }
 
         public void OpenSymbols(object control) { Run(delegate { ShowTab(2); }); }
         public void OpenTemplates(object control) { Run(delegate { ShowTab(3); }); }
+        public void OpenBlocks(object control) { Run(delegate {ShowTab(4);}); }
+        public void CreateBlock(object control) { Queue(delegate {session.CreateBlock(null);var pane=ShowTab(4);if(pane!=null)pane.RefreshBlocks();}); }
+        public void DetachBlock(object control) { Queue(delegate {
+            string key=session.SelectedBlockKey();if(key==null)throw new InvalidOperationException("해제할 블록을 선택하세요.");
+            session.DetachBlock(key);var pane=ShowTab(4);if(pane!=null)pane.RefreshBlocks();
+        }); }
         public void LockObject(object control) { Queue(delegate { var pane = ShowTab(0); if (pane != null) pane.LockSelection(); }); }
-        public void UnlockObject(object control) { Queue(delegate { var pane = ShowTab(0); if (pane != null) pane.UnlockSelected(true); }); }
+        public void UnlockObject(object control) {
+            var targets=session==null?new List<ShapeEntry>():session.ContextLockedEntries().ToList();
+            Queue(delegate {if(targets.Count>0){session.Unlock(targets);InvalidateRibbon();}else {var pane=ShowTab(0);if(pane!=null)pane.UnlockSelected(true);}});
+        }
 
         private ToolPane ShowTab(int tab)
         {
@@ -298,12 +356,17 @@ namespace Byx.PowerPointTools
             return host.Control;
         }
 
-        private bool HandleShortcut(bool shift, IntPtr target)
+        private bool HandleShortcut(int key, bool shift, IntPtr target)
         {
             if (session == null || session.Busy || session.DialogOpen || !session.OwnsEditingWindow(target)
                 || Control.FromChildHandle(target) is TextBoxBase || (!shift && !session.HasShapeSelection())
                 || (shift && session.HasTextSelection()))
                 return false;
+            if(key=='G') {
+                if(!session.HasShapeSelection() || session.HasTextSelection())return false;
+                Queue(delegate{if(shift)session.UngroupSelection();else session.GroupSelection();});
+                return true;
+            }
             if (shift) UnlockObject(null); else LockObject(null);
             return true;
         }
@@ -322,9 +385,14 @@ namespace Byx.PowerPointTools
                 backgroundQueued = false;
                 if (session == null || session.DialogOpen || session.Busy) return;
                 try {
+
                     session.GuardSelection();
+                    session.ObserveBlockSelection();
                     var host = ActivePane(false);
-                    if (host != null) host.Control.SyncSelection();
+                    if (host != null) {
+                        if(session.ObserveSlideCount())host.Control.RefreshState(false);
+                        host.Control.SyncSelection();
+                    }
                 } catch (Exception error) { ReportBackground(error); }
             });
         }
@@ -357,7 +425,7 @@ namespace Byx.PowerPointTools
         private const int GetMessageHook = 3;
         private const int KeyDown = 0x100;
         private readonly HookProc procedure;
-        private readonly Func<bool, IntPtr, bool> callback;
+        private readonly Func<int, bool, IntPtr, bool> callback;
         private IntPtr hook;
         private bool consumeRepeat;
 
@@ -388,7 +456,7 @@ namespace Byx.PowerPointTools
         private static extern int GetClassName(IntPtr window, StringBuilder text, int capacity);
         [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
 
-        public KeyboardHook(Func<bool, IntPtr, bool> action)
+        public KeyboardHook(Func<int, bool, IntPtr, bool> action)
         {
             callback = action;
             procedure = Filter;
@@ -420,11 +488,11 @@ namespace Byx.PowerPointTools
                 if (code >= 0 && wParam.ToInt64() == 1)
                 {
                     var message = (MessageData)Marshal.PtrToStructure(lParam, typeof(MessageData));
-                    if (message.Message == KeyDown && message.WParam.ToUInt64() == 'L'
+                    if (message.Message == KeyDown && (message.WParam.ToUInt64() == 'L' || message.WParam.ToUInt64() == 'G')
                         && GetKeyState(0x11) < 0 && GetKeyState(0x12) >= 0)
                     {
                         if ((message.LParam.ToInt64() & (1L << 30)) == 0)
-                            consumeRepeat = callback(GetKeyState(0x10) < 0, message.Window);
+                            consumeRepeat = callback((int)message.WParam.ToUInt64(),GetKeyState(0x10) < 0, message.Window);
                         if (consumeRepeat) Marshal.WriteInt32(lParam, IntPtr.Size, 0);
                     }
                 }

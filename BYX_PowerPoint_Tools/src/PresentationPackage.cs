@@ -17,6 +17,7 @@ namespace Byx.PowerPointTools
     {
         public int SlideId, SlideNumber, ShapeId;
         public string Name, Source, Hash, PackageLockKey;
+        internal string ContentHash;
         public bool Picture, EditablePicture, Locked, TopLevel;
         public bool Filtered { get; set; }
         public bool PackageLocked { get; set; }
@@ -466,6 +467,35 @@ namespace Byx.PowerPointTools
             {
                 { ImageSource.SourceTag, null }, { ImageSource.HashTag, null }
             });
+        }
+        internal void SetImagePlacement(string key,string source,ImageAsset image,float width,float height,float pw,float ph,float ox,float oy,bool preserveFilter,string name,int flipH,int flipV) {
+            SetImage(key,source,image);var node=Node(key);
+            var fill=node.Shape.Element(P+"blipFill");var crop=fill.Element(A+"srcRect");
+            if(crop==null){crop=new XElement(A+"srcRect");fill.Element(A+"blip").AddAfterSelf(crop);}
+            crop.SetAttributeValue("l",(int)Math.Round(((pw-width)/2-ox)/pw*100000));
+            crop.SetAttributeValue("r",(int)Math.Round(((pw-width)/2+ox)/pw*100000));
+            crop.SetAttributeValue("t",(int)Math.Round(((ph-height)/2-oy)/ph*100000));
+            crop.SetAttributeValue("b",(int)Math.Round(((ph-height)/2+oy)/ph*100000));
+            if(name!=null)node.Nv.Element(P+"cNvPr").SetAttributeValue("name",name);
+            var transform=node.Shape.Element(P+"spPr").Element(A+"xfrm");
+            transform.SetAttributeValue("flipH",flipH==-1?"1":null);transform.SetAttributeValue("flipV",flipV==-1?"1":null);
+            var tags=new Dictionary<string,string>{{"PPTTOOLS_NO_EXPORT",null}};
+            if(!preserveFilter)foreach(string tag in new[]{"COREARC_FILTER_ORIGINAL","COREARC_FILTER_SOURCE","COREARC_FILTER_NOEXPORT","COREARC_FILTER_SETTINGS"})tags[tag]=null;
+            SetTags(node,tags);dirty.Add(node.Part);
+        }
+        internal string GroupShapes(IList<string> keys,float left,float top,float width,float height) {
+            var selected=keys.Select(Node).ToList();if(selected.Count<2 || selected.Any(x=>!x.Entry.TopLevel || x.Part!=selected[0].Part))throw new InvalidOperationException("같은 슬라이드의 개체를 두 개 이상 선택하세요.");
+            var tree=selected[0].Shape.Parent;
+            int id=tree.Descendants(P+"cNvPr").Max(x=>(int)x.Attribute("id"))+1;
+            Func<string,string,float,string,float,XElement> pair=(element,a,x,b,y)=>new XElement(A+element,new XAttribute(a,(long)Math.Round(x*12700)),new XAttribute(b,(long)Math.Round(y*12700)));
+            var group=new XElement(P+"grpSp",new XElement(P+"nvGrpSpPr",new XElement(P+"cNvPr",new XAttribute("id",id),new XAttribute("name","도표 그룹")),new XElement(P+"cNvGrpSpPr"),new XElement(P+"nvPr")),
+                new XElement(P+"grpSpPr",new XElement(A+"xfrm",pair("off","x",left,"y",top),pair("ext","cx",width,"cy",height),pair("chOff","x",left,"y",top),pair("chExt","cx",width,"cy",height))));
+            var shapes=tree.Elements().Where(x=>selected.Any(n=>n.Shape==x)).ToList();shapes.Last().AddAfterSelf(group);
+            foreach(var shape in shapes){shape.Remove();group.Add(shape);}dirty.Add(selected[0].Part);return selected[0].Entry.SlideId+":"+id;
+        }
+        internal int ImageFlip(string key) {
+            var transform=Node(key).Shape.Element(P+"spPr").Element(A+"xfrm");
+            string h=(string)transform.Attribute("flipH"),v=(string)transform.Attribute("flipV");return (h=="1" || h=="true"?1:0)+(v=="1" || v=="true"?2:0);
         }
 
         public byte[] ImageBytes(string key, out string extension)

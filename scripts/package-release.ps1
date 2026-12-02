@@ -1,11 +1,11 @@
-param([string] $Version = '0.4.2')
+param([string] $Version = '0.4.10')
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path $PSScriptRoot -Parent
 $source = Join-Path $workspace 'BYX_PowerPoint_Tools'
 $stage = Join-Path $workspace ('qa\release-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $package = Join-Path $stage 'COREARC_PowerPoint_Tools'
 New-Item -ItemType Directory -Path $package -Force | Out-Null
-foreach ($name in @('src', 'checks', 'assets-v2', 'Install.ps1', 'LibraryPack.ps1', 'Install.cmd', 'Remove.cmd', 'Run-LiveChecks.ps1', 'Run-LockChecks.ps1', 'README.md')) {
+foreach ($name in @('src', 'checks', 'assets-v2', 'Install.ps1', 'LibraryPack.ps1', 'Install.cmd', 'Remove.cmd', 'Run-LiveChecks.ps1', 'Run-LockChecks.ps1', 'Run-BlockChecks.ps1', 'README.md')) {
     Copy-Item -LiteralPath (Join-Path $source $name) -Destination $package -Recurse
 }
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $package 'Install.ps1') -VerifyOnly

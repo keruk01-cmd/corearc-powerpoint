@@ -126,6 +126,7 @@ namespace Byx.PowerPointTools
         internal FilterDialog(string file,int initialKind=0,int initialAmount=50,Color? initialTint=null,bool legacy=false)
         {
             Text = "COREARC · 이미지 필터"; Font = new Font("Malgun Gothic", 9); ClientSize = new Size(760, 640);
+            BackColor=EditorStyle.Canvas;ForeColor=EditorStyle.Ink;
             MinimumSize = new Size(660, 580); StartPosition = FormStartPosition.CenterParent;
             using (var full = Image.FromFile(file)) {
                 double scale = Math.Min(1, 720.0 / Math.Max(full.Width, full.Height));
@@ -146,6 +147,7 @@ namespace Byx.PowerPointTools
             var cancel = new Button { Text = "취소", DialogResult = DialogResult.Cancel };
             apply.Enabled=!legacy;
             var reset = new Button { Text = "초기화" }; reset.Click += delegate { kind.SelectedIndex = 0; amount.Value = 50; Queue(); };
+            foreach(var button in new[]{cancel,apply,reset}) {button.Height=32;EditorStyle.Button(button,button==apply);}
             actions.Controls.AddRange(new Control[] { cancel, apply, reset }); layout.Controls.Add(actions, 0, 4);
             Controls.Add(layout); AcceptButton = apply; CancelButton = cancel;
             kind.SelectedIndexChanged += delegate { Queue(); };
@@ -154,7 +156,7 @@ namespace Byx.PowerPointTools
             debounce.Tick += delegate { debounce.Stop(); UpdatePreview(); }; UpdatePreview();
         }
         private void Queue() { apply.Enabled=true;debounce.Stop(); debounce.Start(); }
-        private void UpdatePreview() { value.Text = amount.Value.ToString(); var old = preview.Image; preview.Image = ImageFilters.Render(source, Kind, Amount, Tint); if (old != null) old.Dispose(); }
+        private void UpdatePreview() { using(LoadingNotice.Begin(this,"필터 미리보기")){value.Text = amount.Value.ToString(); var old = preview.Image; preview.Image = ImageFilters.Render(source, Kind, Amount, Tint); if (old != null) old.Dispose();} }
         protected override void Dispose(bool disposing) { if (disposing) { debounce.Dispose(); source.Dispose(); if (preview.Image != null) preview.Image.Dispose(); } base.Dispose(disposing); }
     }
 }

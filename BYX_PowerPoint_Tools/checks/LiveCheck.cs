@@ -42,7 +42,9 @@ internal static class LiveCheck
             dynamic original = session.LiveShape(entry.Key);
             float left=(float)original.Left, top=(float)original.Top, w=(float)original.Width,h=(float)original.Height;
             float cropW=(float)original.PictureFormat.Crop.PictureWidth;
+            float cropH=(float)original.PictureFormat.Crop.PictureHeight;
             float cropX=(float)original.PictureFormat.Crop.PictureOffsetX;
+            float cropY=(float)original.PictureFormat.Crop.PictureOffsetY;
             int slideId=entry.SlideId;
             original.Select(-1);
             var watch=Stopwatch.StartNew(); session.LockSelection(); watch.Stop();
@@ -59,9 +61,15 @@ internal static class LiveCheck
             dynamic picture=session.LiveShape(changed.Key);
             Assert(Math.Abs((float)picture.Left-left)<0.1 && Math.Abs((float)picture.Top-top)<0.1 &&
                 Math.Abs((float)picture.Width-w)<0.1 && Math.Abs((float)picture.Height-h)<0.1,"frame preserved");
-            Assert(Math.Abs((float)picture.PictureFormat.Crop.PictureWidth-cropW)<0.1 &&
-                Math.Abs((float)picture.PictureFormat.Crop.PictureOffsetX-cropX)<0.1,"crop preserved");
+            var replacementAsset=ImageAsset.Read(Path.Combine(root,"checks","Replacement.png"));
+            var expectedCrop=PicturePlacement.Fill(w,h,cropW,cropH,cropX,cropY,(double)replacementAsset.Width/replacementAsset.Height);
+            Assert(Math.Abs((float)picture.PictureFormat.Crop.PictureWidth-expectedCrop.Width)<0.1 &&
+                Math.Abs((float)picture.PictureFormat.Crop.PictureHeight-expectedCrop.Height)<0.1 &&
+                Math.Abs((float)picture.PictureFormat.Crop.PictureOffsetX-expectedCrop.OffsetX)<0.1 &&
+                Math.Abs((float)picture.PictureFormat.Crop.PictureOffsetY-expectedCrop.OffsetY)<0.1,"ratio and crop placement preserved");
+            cropW=(float)picture.PictureFormat.Crop.PictureWidth;
             Assert(changed.Source!=null,"replacement source tag");
+            Assert(changed.Name=="Replacement","manual replacement uses source filename without extension");
             Assert(session.SelectedPictureKeys().Contains(changed.Key),"selection identity after replacement");
             using(var thumb=session.Thumbnail(changed)) thumb.Save(Path.Combine(output,"thumbnail.png"));
             doc.Save(); session.ExportSavedPictures((object)doc);
@@ -93,6 +101,7 @@ internal static class LiveCheck
             Assert((int)doc.Windows.Item(1).Selection.ShapeRange.Item(1).Type==6,"group symbol remains editable group");
             var xml=XDocument.Parse(new AddIn().GetCustomUI(""));
             Assert(xml.Descendants().Any(x=>(string)x.Attribute("onAction")=="AddSymbol"),"context menu symbol action");
+            Assert(xml.Descendants().Any(x=>(string)x.Attribute("idMso")=="ContextMenuPicture" && x.Descendants().Any(y=>(string)y.Attribute("onAction")=="ReplacePicture")),"native PowerPoint picture menu has image replacement");
             Assert(!xml.Descendants().Attributes("label").Any(x=>x.Value.Contains("BYX")),"branding removed from UI labels");
             string legacy=Path.Combine(output,"library","old-id"); Directory.CreateDirectory(legacy);
             File.WriteAllText(Path.Combine(legacy,"name.txt"),"이전 이미지");
@@ -128,6 +137,8 @@ internal static class LiveCheck
                 var second=session.LiveEntries(true).First(x=>x.Picture && x.SlideNumber==2);
                 session.LiveShape(second.Key).Select(-1); pane.SyncSelection();
                 Assert(list.SelectedItems.Count==1 && ((ShapeEntry)list.SelectedItems[0].Tag).Key==second.Key,"selected picture row highlighted");
+                var pathLabel=(Label)typeof(ToolPane).GetField("imagePath",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(pane);
+                Assert(pathLabel.Text.Contains(Path.GetDirectoryName(ImageSource.Resolve(Path.Combine(output,"live.pptx"),second.Source))),"relative source detail exposes resolved folder");
                 using(var bitmap=new Bitmap(445,680)) { pane.DrawToBitmap(bitmap,new Rectangle(0,0,445,680)); bitmap.Save(Path.Combine(output,"image-pane.png")); }
                 pane.ShowTab(2); Application.DoEvents();
                 using(var bitmap=new Bitmap(445,680)) { pane.DrawToBitmap(bitmap,new Rectangle(0,0,445,680)); bitmap.Save(Path.Combine(output,"symbol-pane.png")); }
@@ -204,6 +215,13 @@ internal static class LiveCheck
             badge.TextFrame.TextRange.Text="25";
             session.RecolorSelectedArtwork(Color.Blue,Color.White);
             Assert((string)badge.TextFrame.TextRange.Text=="25","badge recolor preserves edited number");
+            session.InsertLibraryItemAt(modern.First(x=>x.Kind=="icon"),Color.Blue,Color.White,"",new PointF(.25f,.75f));
+            dynamic positioned=app.ActiveWindow.Selection.ShapeRange;
+            Assert(Math.Abs((float)positioned.Left+(float)positioned.Width/2-(float)doc.PageSetup.SlideWidth*.25f)<.1f &&
+                Math.Abs((float)positioned.Top+(float)positioned.Height/2-(float)doc.PageSetup.SlideHeight*.75f)<.1f,"icon center matches chosen slide position");
+            session.InsertLibraryItemAt(modern.First(x=>x.Kind=="badge"),Color.Blue,Color.White,"42",new PointF(.7f,.3f));
+            positioned=app.ActiveWindow.Selection.ShapeRange;
+            Assert(Math.Abs((float)positioned.Left+(float)positioned.Width/2-(float)doc.PageSetup.SlideWidth*.7f)<.1f,"editable badge supports chosen position");
             session.InsertLibraryItem(modern.First(x=>x.Kind=="cover" && x.Style=="split"),Color.Red,Color.White,"");
             dynamic cover=app.ActiveWindow.Selection.ShapeRange.Item(1);
             Assert((int)cover.Type==6,"cover consists of editable grouped shapes");
@@ -223,6 +241,35 @@ internal static class LiveCheck
             using(var form=new Form { ClientSize=new Size(445,680) })
             using(var pane=new ToolPane(modernLibrary, templateLibrary) { Dock=DockStyle.Fill }) {
                 form.Controls.Add(pane); pane.Bind(session,Path.Combine(output,"live.pptx")); form.Show(); pane.ShowTab(2); Application.DoEvents();
+                pane.ShowTab(0);
+                dynamic lockTarget=doc.Slides.Item(doc.Windows.Item(1).View.Slide.SlideIndex).Shapes.AddShape(1,15,15,25,25);
+                lockTarget.Select(-1);pane.LockSelection();
+                var lockRows=(ListView)typeof(ToolPane).GetField("locks",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(pane);
+                Assert(lockRows.Items.Cast<ListViewItem>().Any(x=>((ShapeEntry)x.Tag).ShapeId==(int)lockTarget.Id),"locking updates list immediately without idle timer");
+                foreach(ListViewItem row in lockRows.Items)row.Selected=((ShapeEntry)row.Tag).ShapeId==(int)lockTarget.Id;
+                pane.UnlockSelected(false);
+                Assert(session.HasShapeSelection() && (int)app.ActiveWindow.Selection.ShapeRange.Item(1).Id==(int)lockTarget.Id,"unified unlock selects ordinary shape for editing");
+                pane.ShowTab(1);Application.DoEvents();
+                int beforeCopy=pane.CurrentEntries.Count;
+                dynamic duplicate=doc.Slides.Item(1).Duplicate();
+                Assert(session.ObserveSlideCount(),"slide duplicate invalidates cached list before idle timeout");
+                pane.RefreshState(false);
+                Assert(pane.CurrentEntries.Count>beforeCopy,"copied slide pictures appear without manual refresh");
+                duplicate.Delete();
+                Assert(session.ObserveSlideCount(),"slide deletion invalidates cached list immediately");
+                pane.RefreshState(false);
+                Assert(pane.CurrentEntries.Count==beforeCopy,"deleted slide pictures leave list automatically");
+                var imageRows=(ListView)typeof(ToolPane).GetField("images",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(pane);
+                var load=typeof(ToolPane).GetMethod("LoadNextThumbnail",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+                for(int i=0;i<10;i++)load.Invoke(pane,null);
+                Application.DoEvents();
+                using(var paint=new PaintWatch(imageRows.Handle)) {
+                    var first=imageRows.Items[0];
+                    for(int i=0;i<10;i++){pane.RefreshState(false);load.Invoke(pane,null);Application.DoEvents();}
+                    Assert(object.ReferenceEquals(first,imageRows.Items[0]),"unchanged monitoring preserves image list rows");
+                    Assert(paint.Count==0,"idle thumbnail checks do not repaint image list");
+                }
+                pane.ShowTab(2);Application.DoEvents();
                 var symbolList=(ListView)typeof(ToolPane).GetField("symbols",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(pane);
                 Assert(symbolList.Items.Count>500 && symbolList.Items.Count<=750, "initial symbol tab deduplicates icon concepts");
                 using(var bitmap=new Bitmap(445,680)) { pane.DrawToBitmap(bitmap,new Rectangle(0,0,445,680)); bitmap.Save(Path.Combine(output,"new-symbol-pane.png")); }
@@ -251,6 +298,51 @@ internal static class LiveCheck
             var sourceEntries=session.LiveEntries(true);
             for(int i=0;i<sourceEntries.Count;i++)session.CheckSourceChanges(sourceEntries);
             Assert(!session.Auto && session.SourceStatus(Path.Combine(output,"live.pptx"),sourceEntries.First(x=>x.Key==namedKey))=="업데이트 필요","relative source change is flagged with automatic replacement disabled");
+            int progressCount=0, lastProgress=-1;
+            session.RefreshProgress += delegate(int percent,string message) {
+                if(percent>=0) { Assert(percent>=lastProgress,"refresh percentage is monotonic"); lastProgress=percent;progressCount++; }
+            };
+            int activeSlide=session.CurrentSlideId();
+            session.RefreshImages(sourceEntries.Where(x=>x.Key==namedKey).ToList(),false);
+            Assert(progressCount>=3 && lastProgress==100 && !session.Busy,"refresh reports completion and clears busy guard");
+            Assert(session.CurrentSlideId()==activeSlide,"refresh does not navigate between slides");
+            var updatedEntry=session.LiveEntries(true).Single(x=>x.Name=="named-image");
+            Assert(updatedEntry.Hash==ImageAsset.Read(named).Hash,"refresh embeds changed source");
+            string unchangedKey=updatedEntry.Key;
+            lastProgress=-1;session.RefreshImages(new[]{updatedEntry},false);
+            Assert(session.LiveEntries(true).Any(x=>x.Key==unchangedKey),"unchanged refresh retains picture identity");
+            File.Delete(named);lastProgress=-1;session.RefreshImages(new[]{updatedEntry},false);
+            Assert(session.Notice.Contains("원본 없음 1") && !session.Busy,"missing source is counted and original remains");
+            string priorNotice=session.Notice;
+            updatedEntry.Source=ImageSource.Encode(Path.Combine(output,"live.pptx"),@"\\corearc-test-offline\share\image.png",false);
+            session.RefreshImages(new[]{updatedEntry},true);
+            Assert(session.Notice==priorNotice && !session.Busy,"automatic refresh defers network sources without false failure");
+            string oldFolder=Path.Combine(output,"old-sources"),newFolder=Path.Combine(output,"new-sources");
+            Directory.CreateDirectory(oldFolder);Directory.CreateDirectory(newFolder);
+            foreach(string filename in new[]{"anchor.png","sibling.png","same.png"})File.Copy(Path.Combine(root,"checks","Replacement.png"),Path.Combine(oldFolder,filename));
+            using(var b=new Bitmap(40,70)){using(var g=Graphics.FromImage(b))g.Clear(Color.Blue);b.Save(Path.Combine(oldFolder,"sibling.png"));}
+            foreach(string filename in new[]{"anchor-new.png","sibling.png"})using(var b=new Bitmap(60,120)){using(var g=Graphics.FromImage(b))g.Clear(Color.Lime);b.Save(Path.Combine(newFolder,filename));}
+            File.Copy(Path.Combine(oldFolder,"same.png"),Path.Combine(newFolder,"same.png"));
+            var folderKeys=new System.Collections.Generic.List<string>();
+            foreach(string filename in new[]{"anchor.png","sibling.png","same.png","anchor.png"}){
+                session.InsertManaged(Path.Combine(oldFolder,filename),true);folderKeys.Add(session.SelectedPictureKeys().Single());
+            }
+            dynamic unlinked=app.ActiveWindow.View.Slide.Shapes.AddPicture(Path.Combine(oldFolder,"anchor.png"),0,-1,20,20,100,80);
+            string unlinkedKey=session.CurrentSlideId()+":"+(int)unlinked.Id;
+            session.InvalidateLive();
+            lastProgress=-1;session.ConnectWithRelated(folderKeys[0],Path.Combine(newFolder,"anchor-new.png"),true);
+            var folderEntries=session.LiveEntries(true);
+            Assert(folderEntries.Count(x=>ImageSource.Resolve(Path.Combine(output,"live.pptx"),x.Source)==Path.Combine(newFolder,"anchor-new.png"))>=4,"same source, identical bytes and unlinked embedded duplicates update together");
+            Assert(folderEntries.Single(x=>x.Key==folderKeys[1]).Hash==ImageAsset.Read(Path.Combine(oldFolder,"sibling.png")).Hash && ImageSource.Resolve(Path.Combine(output,"live.pptx"),folderEntries.Single(x=>x.Key==folderKeys[1]).Source)==Path.Combine(oldFolder,"sibling.png"),"different picture in same folder is untouched by manual replacement");
+            app.CommandBars.ExecuteMso("Undo");Application.DoEvents();session.InvalidateLive();
+            Assert(ImageSource.Resolve(Path.Combine(output,"live.pptx"),session.LiveEntries(true).Single(x=>x.Key==folderKeys[0]).Source)==Path.Combine(oldFolder,"anchor.png"),"one Undo restores anchor source before replacement");
+            string undoFile=Path.Combine(output,"undo.pptx");doc.SaveCopyAs(undoFile,24);
+            Assert(new[]{folderKeys[0],folderKeys[2],folderKeys[3],unlinkedKey}.All(k=>EmbeddedHash(undoFile,k)==ImageAsset.Read(Path.Combine(oldFolder,"anchor.png")).Hash),"one Undo restores all duplicate image bytes together");
+            lastProgress=-1;session.ConnectWithRelated(folderKeys[0],Path.Combine(newFolder,"anchor-new.png"),true);
+            folderEntries=session.LiveEntries(true);
+            lastProgress=-1;session.RepairImageFolder(folderEntries.Single(x=>x.Key==folderKeys[1]),newFolder);
+            Assert(session.LiveEntries(true).Single(x=>x.Name=="sibling").Hash==ImageAsset.Read(Path.Combine(newFolder,"sibling.png")).Hash,"explicit folder recovery still updates moved source");
+            Assert(session.CurrentSlideId()==activeSlide,"related updates restore active slide");
             Console.WriteLine("ALL LIVE CHECKS PASSED");
         }
         catch(Exception error) { Console.WriteLine("FAIL: " + error.Message); Environment.ExitCode = 1; }
@@ -270,5 +362,11 @@ internal static class LiveCheck
                 Marshal.ReleaseComObject((object)app);
             }
         }
+    }
+    private sealed class PaintWatch : NativeWindow,IDisposable {
+        internal int Count;
+        internal PaintWatch(IntPtr handle){AssignHandle(handle);}
+        protected override void WndProc(ref Message message){if(message.Msg==15)Count++;base.WndProc(ref message);}
+        public void Dispose(){ReleaseHandle();}
     }
 }

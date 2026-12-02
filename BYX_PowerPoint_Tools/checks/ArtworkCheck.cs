@@ -4,16 +4,73 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
+using System.Xml.Linq;
+using System.Runtime.InteropServices;
 using Byx.PowerPointTools;
 
 internal static class ArtworkCheck
 {
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int GetNames(IntPtr dispatch,ref Guid iid,
+        [MarshalAs(UnmanagedType.LPArray,ArraySubType=UnmanagedType.LPWStr)] string[] names,
+        uint count,uint locale,[Out,MarshalAs(UnmanagedType.LPArray,SizeConst=1)] int[] ids);
+    private static void CheckDispatch() {
+        var addin=new AddIn();IntPtr dispatch=Marshal.GetIDispatchForObject(addin);
+        try {
+            IntPtr table=Marshal.ReadIntPtr(dispatch);
+            var lookup=(GetNames)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(table,5*IntPtr.Size),typeof(GetNames));
+            Guid empty=Guid.Empty;var ids=new int[1];
+            Check(lookup(dispatch,ref empty,new[]{"ReplacePicture"},1,0,ids)==0 && ids[0]==108,"native Office IDispatch resolves ReplacePicture to 108");
+        } finally {Marshal.Release(dispatch);GC.KeepAlive(addin);}
+    }
     static readonly BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
     static void Check(bool value,string message) {if(!value)throw new Exception(message);Console.WriteLine("PASS "+message);}
     static void Save(Control control,string file) {using(var image=new Bitmap(control.Width,control.Height)){control.DrawToBitmap(image,new Rectangle(Point.Empty,control.Size));image.Save(file);}}
     [STAThread] static void Main(string[] args)
     {
         Directory.CreateDirectory(args[1]);
+        string planDeck=Path.Combine(args[1],"plan.pptx"),oldFolder=Path.Combine(args[1],"old"),newFolder=Path.Combine(args[1],"new");
+        Directory.CreateDirectory(oldFolder);Directory.CreateDirectory(newFolder);
+        var anchor=new ShapeEntry{SlideId=1,ShapeId=1,Picture=true,Source=ImageSource.Encode(planDeck,Path.Combine(oldFolder,"front_v1.png"),true)};
+        var repeated=new ShapeEntry{SlideId=2,ShapeId=2,Picture=true,Source=anchor.Source};
+        var sibling=new ShapeEntry{SlideId=1,ShapeId=3,Picture=true,Source=ImageSource.Encode(planDeck,Path.Combine(oldFolder,"side.png"),true)};
+        var unrelated=new ShapeEntry{SlideId=1,ShapeId=4,Picture=true,Source=ImageSource.Encode(planDeck,Path.Combine(args[1],"unrelated","side.png"),true)};
+        var plan=ImageFolderPlan.Build(planDeck,new[]{anchor,repeated,sibling,unrelated},anchor,Path.Combine(newFolder,"front_v2.png"),false);
+        Check(plan.Count==2 && plan.Single(x=>x.Entry==repeated).NewFile==Path.Combine(newFolder,"front_v2.png") && plan.Single(x=>x.Entry==sibling).NewFile==Path.Combine(newFolder,"side.png"),"folder mapping follows exact names and repeated chosen source, excludes other folders");
+        anchor.Hash="ABC";unrelated.Hash="ABC";sibling.Hash="DEF";
+        var same=ImageFolderPlan.SameImage(planDeck,new[]{anchor,repeated,sibling,unrelated},anchor,Path.Combine(newFolder,"front_v2.png"),false);
+        Check(same.Count==2 && same.Any(x=>x.Entry==repeated) && same.Any(x=>x.Entry==unrelated) && !same.Any(x=>x.Entry==sibling),"replacement includes same source and identical bytes but excludes different sibling images");
+        File.WriteAllText(Path.Combine(newFolder,"elevation_v2.png"),"test");File.WriteAllText(Path.Combine(newFolder,"elevation-detail.png"),"test");
+        Check(ImageFolderPlan.Suggestions(Path.Combine(newFolder,"elevation_v1.png")).SequenceEqual(new[]{"elevation_v2.png"}),"version-name suggestions stay separate from automatic mapping");
+        CheckDispatch();
+        var ribbon=System.Xml.Linq.XDocument.Parse(new AddIn().GetCustomUI("Microsoft.PowerPoint.Presentation"));
+        foreach(var action in ribbon.Descendants().Attributes("onAction").Select(x=>x.Value).Distinct())
+            Check(typeof(IRibbonActions).GetMethod(action)!=null,"Office dispatch exposes ribbon callback "+action);
+        foreach(var callback in ribbon.Descendants().Attributes("getVisible").Select(x=>x.Value).Distinct())Check(typeof(IRibbonActions).GetMethod(callback)!=null,"lock menu visibility callback is COM exposed: "+callback);
+        string swatchFile=Path.Combine(args[1],"test-swatches.txt");
+        var colors=RgbColorPicker.DefaultSwatches();colors[2]=Color.FromArgb(17,83,149);
+        RgbColorPicker.WriteSwatches(swatchFile,colors);
+        Check(RgbColorPicker.ReadSwatches(swatchFile).Select(x=>x.ToArgb()).SequenceEqual(colors.Select(x=>x.ToArgb())),"custom palette survives save and reload");
+        File.WriteAllText(swatchFile,"invalid");
+        Check(RgbColorPicker.ReadSwatches(swatchFile).Length==8,"invalid palette falls back safely");
+        var position=SymbolPositionDialog.Normalize(new Point(180,270),new Size(720,360));
+        Check(position.X==.25f && position.Y==.75f,"slide preview click maps to proportional position");
+        using(var slide=new Bitmap(960,540)) {
+            using(var g=Graphics.FromImage(slide)){g.Clear(Color.White);g.FillRectangle(Brushes.LightSteelBlue,80,90,230,180);}
+            using(var dialog=new SymbolPositionDialog(slide)) {
+                dialog.Show();Application.DoEvents();Save(dialog,Path.Combine(args[1],"symbol-position.png"));dialog.Close();
+            }
+        }
+        var uncropped=PicturePlacement.Fill(300,150,300,150,0,0,2);
+        Check(uncropped.Width==300 && uncropped.Height==150 && uncropped.OffsetX==0 && uncropped.OffsetY==0,"same uncropped image retains geometry");
+        var cropped=PicturePlacement.Fill(180,120,300,150,25,-10,2);
+        Check(cropped.Width==300 && cropped.Height==150 && cropped.OffsetX==25 && cropped.OffsetY==-10,"same cropped image retains zoom and center");
+        var portrait=PicturePlacement.Fill(300,150,300,150,0,0,.5);
+        Check(portrait.Width==300 && portrait.Height==600,"portrait replacement fills landscape frame without stretching");
+        var landscape=PicturePlacement.Fill(150,300,150,300,0,0,2);
+        Check(landscape.Width==600 && landscape.Height==300,"landscape replacement fills portrait frame without stretching");
+        var edge=PicturePlacement.Fill(180,120,300,150,500,-500,.5);
+        Check(Math.Abs(edge.OffsetX)<=(edge.Width-180)/2 && Math.Abs(edge.OffsetY)<=(edge.Height-120)/2,"crop center is clamped to prevent empty margins");
         var library=new SymbolLibrary(Path.Combine(args[0],"assets-v2"));
         var entries=library.Read().ToList();
         foreach(var kind in new[]{"badge","cover","icon"}) {
@@ -21,6 +78,35 @@ internal static class ArtworkCheck
             using(var image=LibraryArtwork.Preview(entry,Color.FromArgb(32,70,170),Color.White,"27",640,360))image.Save(Path.Combine(args[1],kind+".png"));
         }
         using(var pane=new ToolPane(library,new SymbolLibrary(Path.Combine(args[1],"templates")))) {
+            var images=(ListView)typeof(ToolPane).GetField("images",Private).GetValue(pane);
+            var locks=(ListView)typeof(ToolPane).GetField("locks",Private).GetValue(pane);
+            var imageCache=(ImageList)typeof(ToolPane).GetField("thumbnails",Private).GetValue(pane);
+            var imageHandle=imageCache.Handle;
+            var changedEntry=new ShapeEntry{SlideId=100,ShapeId=200,Name="edited-source"};
+            using(var original=new Bitmap(96,64)) {
+                using(var g=Graphics.FromImage(original))g.Clear(Color.LightGray);
+                imageCache.Images.Add(changedEntry.Key,original);
+                using(var badge=ArtworkColor.RefreshBadge(original)) {
+                    Check(badge.GetPixel(5,5)==original.GetPixel(5,5) && badge.GetPixel(83,52)!=original.GetPixel(83,52),"refresh badge overlays only thumbnail corner");
+                    badge.Save(Path.Combine(args[1],"refresh-badge.png"));
+                }
+            }
+            var changedRow=new ListViewItem(new[]{"","edited-source","업데이트 필요"}){Tag=changedEntry};
+            var applyBadge=typeof(ToolPane).GetMethod("ApplyImageBadge",Private);
+            applyBadge.Invoke(pane,new object[]{changedRow});
+            Check(changedRow.ImageKey==changedEntry.Key+"|refresh","changed source gets refresh thumbnail badge");
+            changedRow.SubItems[2].Text="상대경로";applyBadge.Invoke(pane,new object[]{changedRow});
+            Check(changedRow.ImageKey==changedEntry.Key,"up-to-date source removes refresh badge");
+            Check(images.ContextMenuStrip.Items.Cast<ToolStripItem>().Any(x=>x.Text=="이미지 교체…") &&
+                images.ContextMenuStrip.Items.Cast<ToolStripItem>().Any(x=>x.Text=="이미지 필터…"),"image context menu exposes replacement and filter editing");
+            Check(images.MultiSelect,"image list supports multiple selection");
+            images.CreateControl();
+            images.Items.Add(new ListViewItem("A"){Tag=new ShapeEntry{SlideId=1,ShapeId=91,Name="A"}});
+            images.Items.Add(new ListViewItem("B"){Tag=new ShapeEntry{SlideId=2,ShapeId=92,Name="B"}});
+            var selectAll=new KeyEventArgs(Keys.Control|Keys.A);
+            typeof(Control).GetMethod("OnKeyDown",Private).Invoke(images,new object[]{selectAll});
+            Check(images.Items.Cast<ListViewItem>().All(x=>x.Selected) && selectAll.SuppressKeyPress,"Ctrl+A selects every image row and consumes shortcut");
+            Check(locks.ContextMenuStrip.Items.Cast<ToolStripItem>().Count(x=>x.Text.StartsWith("잠금 해제"))==1 && locks.ContextMenuStrip.Items.Cast<ToolStripItem>().Any(x=>x.Text=="잠금 해제"),"lock context menu has one unified unlock action");
             pane.Size=new Size(445,680);pane.CreateControl();pane.ShowTab(2);
             typeof(ToolPane).GetMethod("ReloadLibrary",Private).Invoke(pane,null);
             Save(pane,Path.Combine(args[1],"library-pane.png"));
@@ -43,6 +129,12 @@ internal static class ArtworkCheck
             symbols.Items[0].Selected=true;
             typeof(ToolPane).GetMethod("UpdatePreview",Private).Invoke(pane,null);
             Save(pane,Path.Combine(args[1],"cover-pane.png"));
+            pane.ShowTab(4);
+            var blockRows=(ListView)typeof(ToolPane).GetField("blocks",Private).GetValue(pane);
+            blockRows.Items.Add(new ListViewItem(new[]{"공통 타이틀 · 3","1","연결됨"}));
+            blockRows.Items.Add(new ListViewItem(new[]{"공통 타이틀 · 3","2","연결됨"}));
+            Save(pane,Path.Combine(args[1],"block-pane.png"));
+            Check(blockRows.Visible,"fifth navigation page exposes block manager");
         }
         using(var dialog=new FilterDialog(Path.Combine(args[0],"checks","Replacement.png")))Save(dialog,Path.Combine(args[1],"filter-dialog.png"));
         using(var picker=new RgbColorPicker()) {picker.Value=Color.FromArgb(12,45,200);Check(picker.Value.ToArgb()==Color.FromArgb(12,45,200).ToArgb(),"RGB controls preserve exact channel values");}

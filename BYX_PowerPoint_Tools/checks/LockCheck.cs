@@ -63,6 +63,19 @@ internal static class LockCheck
             session.LockSelection();
             var fast = session.LiveEntries(true).Where(x=>x.Locked).ToList();
             Check(fast.Count==1 && !fast[0].PackageLocked,"subsequent lock uses fast live tag");
+            float lockedLeft=(float)unlocked.Left,lockedTop=(float)unlocked.Top,lockedWidth=(float)unlocked.Width;
+            unlocked.Left=lockedLeft+100;unlocked.Top=lockedTop+40;unlocked.Width=lockedWidth+50;
+            app.ActiveWindow.Selection.Unselect();session.GuardSelection();
+            Check(Math.Abs((float)unlocked.Left-lockedLeft)<.1 && Math.Abs((float)unlocked.Top-lockedTop)<.1 && Math.Abs((float)unlocked.Width-lockedWidth)<.1,"fast drag or resize is restored even after selection clears");
+            dynamic freeA=doc.Slides.Item(1).Shapes.AddShape(1,200,250,60,40);
+            dynamic freeB=doc.Slides.Item(1).Shapes.AddShape(1,280,250,60,40);
+            unlocked.Select(-1);freeA.Select(0);freeB.Select(0);session.GuardSelection();
+            dynamic remaining=app.ActiveWindow.Selection.ShapeRange;
+            Check((int)remaining.Count==2,"mixed selection retains both unlocked objects");
+            var selectedIds=new[]{(int)remaining.Item(1).Id,(int)remaining.Item(2).Id};
+            Check(selectedIds.Contains((int)freeA.Id) && selectedIds.Contains((int)freeB.Id) && !selectedIds.Contains((int)unlocked.Id),"mixed selection removes only locked object");
+            using(var thumb=session.Thumbnail(fast[0]))Check(thumb.Width==96 && thumb.Height==64,"fast locked shape thumbnail is available");
+            unlocked.Select(-1);session.GuardSelection();Check(!session.HasShapeSelection(),"all locked selection is still cleared");
             session.Unlock(fast);
             unlocked.Select(-1); Check(session.HasShapeSelection(),"fast unlock works after legacy repair");
             try { unlocked.Locked=-1;Console.WriteLine("NATIVE LOCK PROPERTY: "+unlocked.Locked);unlocked.Locked=0; }

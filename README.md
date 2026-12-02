@@ -1,44 +1,31 @@
-# COREARC PowerPoint Tools
+﻿# COREARC PowerPoint Tools
 
-Windows PowerPoint 2019용 C# COM 추가 기능입니다. 현재 버전은 **0.4.2**이며 잠금, 이미지 관리·필터, 심볼 라이브러리, PPT 양식 보관을 제공합니다.
+Windows PowerPoint용 C# COM 추가 기능입니다. 현재 소스·설치·배포 버전은 **0.4.10**입니다.
 
+- [0.4.10 설치 패키지](COREARC_PowerPoint_Tools_v0.4.10.zip)
 - [설치 및 사용 안내](BYX_PowerPoint_Tools/README.md)
-- [현재 상태·남은 작업·진행 이력](NEXT_TASKS.md)
-- [0.4.2 설치 패키지](COREARC_PowerPoint_Tools_v0.4.2.zip)
+- [현재 상태와 남은 작업](NEXT_TASKS.md)
+- [검증 결과와 재실행 방법](docs/VALIDATION.md)
+- [이미지 X 표시 확인 항목](docs/IMAGE_TROUBLESHOOTING.md)
+- [이전 릴리스 설명](docs/RELEASE_HISTORY.md) · [개발 진행 이력](docs/DEVELOPMENT_HISTORY.md)
+
+## 주요 기능
+
+- 이미지 교체 시 프레임·비율·크롭 유지. 같은 원본 또는 동일 이미지의 반복 배치는 함께 교체하고, Ctrl+Z 한 번으로 복원합니다.
+- 이미지관리 **갱신**은 목록에서 선택한 그림만 처리합니다. 전체 갱신은 **Ctrl+A → 갱신**입니다.
+- PPT 옆 `PPT이름_images` 폴더의 이미지 파일을 변경하면 업데이트 필요 표시와 썸네일 배지를 표시합니다.
+- 표·차트를 편집 가능한 상태로 그룹/블록에 포함합니다. **Ctrl+G / Ctrl+Shift+G**로 그룹 만들기·해제합니다.
+- 블록의 반복 배치를 패널에서 관리하고 편집 내용을 동기화합니다. 충돌은 자동 덮어쓰기하지 않습니다.
+- 빠른 잠금, 잠금 목록 썸네일, 심볼 즉시 삽입, 팔레트 사용자 설정, 이미지 필터, PPT 양식 보관을 지원합니다.
 
 ## 설치
 
-ZIP 전체를 새 폴더에 풀고, PowerPoint를 종료한 뒤 `Install.cmd`를 실행합니다. 소스 폴더의 `BYX_PowerPoint_Tools/Install.cmd`로도 설치할 수 있습니다. 기존 사용자 라이브러리는 보존합니다.
+ZIP 전체를 새 폴더에 풀고 PowerPoint를 종료한 뒤 `Install.cmd`를 실행합니다. 저장소에서는 `BYX_PowerPoint_Tools/Install.ps1`로 설치할 수 있습니다. 사용자 라이브러리는 보존합니다.
 
-## 0.4.2 주요 변경
+0.4.10은 실제 PowerPoint 검사와 설치 후 자동 로드 확인을 마쳤습니다. 일반/그룹 이미지 교체, 실행취소, 표·차트 그룹, 블록 동기화 및 재열기 검사가 통과했습니다. 물리 키 입력 자체의 자동화와 대용량 사용자 문서의 성능 검증은 별도입니다.
 
-- 용도별 카테고리, 심볼 그리드, 교통·건축 프로그램 54종 확장, 흰색 미리보기 및 중복 표시 개선.
-- 편집 가능한 배지·표지와 RGB/HEX 색상 지정, 필터 설정 저장·재열기 복원.
-- 상대경로 원본 변경 알림, 이미지 교체 버튼 통합, 이미지 목록 드롭 시 파일명 유지.
-- 구형 잠금 오류 처리, 빠른 잠금과 완전 잠금 제공. 완전 잠금은 문서 재열기가 필요합니다.
+## 알려진 확인 필요 사항
 
-사용자 문서의 필터 미적용 보고와 설치된 작업창의 깜빡임은 추가 확인이 남아 있습니다. 샘플 문서의 정상 검사 결과를 해당 보고의 해결로 간주하지 않습니다.
+일부 삽입 이미지가 X 표시로 보인다는 사용자 제보가 있습니다. 해당 문서의 포함 이미지·연결 관계를 아직 검사하지 않아 원인은 확정하지 않았습니다. 플러그인 이미지 교체는 PPT에 이미지를 포함하므로, 원본 경로 누락과 X 표시는 구분해서 진단해야 합니다.
 
-## 개발 및 검증
-
-PowerShell에서 저장소 루트를 기준으로 실행합니다. .NET Framework 컴파일러와 실제 검사에 사용할 PowerPoint가 필요합니다.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File BYX_PowerPoint_Tools/Install.ps1 -VerifyOnly
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-artwork.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File BYX_PowerPoint_Tools/checks/LibraryPackCheck.ps1
-# 아래 두 검사는 사용자 PowerPoint 세션을 먼저 종료해야 합니다.
-powershell -NoProfile -ExecutionPolicy Bypass -File BYX_PowerPoint_Tools/Run-LiveChecks.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File BYX_PowerPoint_Tools/Run-LockChecks.ps1
-```
-
-자산 재생성 시 `npm ci --prefix .dev-assets` 후 순서대로 실행합니다. 설치에는 Node.js가 필요하지 않습니다.
-
-```powershell
-node scripts/build-assets.cjs
-node scripts/build-modern-assets.cjs
-node scripts/build-program-assets.cjs
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1 -Version 0.4.2
-```
-
-기본 팩과 이전 팩은 재생성 및 업데이트 시 사용자 파일 보존에 사용합니다. 아이콘 출처와 라이선스는 각 자산 폴더의 `.licenses`에 있습니다. QA 결과·의존성 설치 폴더·압축 해제 사본은 Git에 포함하지 않습니다. 현재 ZIP은 검증한 배포 시점의 문서를 포함하며 이후 정리된 저장소 MD와 문구가 다를 수 있습니다.
+로컬 QA 산출물, 개인 진단 자료, 제3자 비교 프로그램과 중간 버전 ZIP은 커밋 대상에서 제외합니다. 이전 기록의 설치 대기·구형 버튼 설명은 현재 안내보다 우선하지 않습니다.

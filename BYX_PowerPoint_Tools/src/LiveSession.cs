@@ -14,7 +14,9 @@ namespace Byx.PowerPointTools
         internal const string FastLockTag = "PPTTOOLS_SELECTION_LOCK";
         private IList<ShapeEntry> liveCache;
         private string liveDeck;
+        private int liveSlideCount;
         private DateTime liveScan;
+        internal bool LiveScanDue {get{return liveCache==null || (DateTime.UtcNow-liveScan).TotalSeconds>=8;}}
         private bool guarding, exporting;
         private PresentationPackage thumbnailPackage;
         private string thumbnailPackageStamp;
@@ -22,6 +24,16 @@ namespace Byx.PowerPointTools
         public bool ExportOnSave = true;
         public int Revision { get; private set; }
         public void InvalidateLive() { liveCache = null; Revision++; }
+        // Slide copy/delete must not wait for the eight-second content cache or idle gate.
+        // Keep existing thumbnails: a slide-count change does not change their pixels.
+        internal bool ObserveSlideCount() {
+            if(liveCache==null)return false;
+            dynamic window=Window();
+            if(window==null || (Deck((object)window)??"")!=liveDeck)return false;
+            if((int)window.Presentation.Slides.Count==liveSlideCount)return false;
+            liveCache=null;
+            return true;
+        }
 
         internal dynamic LiveShape(string key)
         {
@@ -32,7 +44,7 @@ namespace Byx.PowerPointTools
             return shape;
         }
 
-        public IList<ShapeEntry> LiveEntries(bool force)
+        public IList<ShapeEntry> LiveEntries(bool force, bool reportProgress = false)
         {
             dynamic window = Window();
             if (window == null) return new List<ShapeEntry>();
@@ -44,6 +56,7 @@ namespace Byx.PowerPointTools
             dynamic slides = window.Presentation.Slides;
             for (int n = 1; n <= (int)slides.Count; n++)
             {
+                if (reportProgress) ReportRefresh(0, "이미지 목록 확인 · 슬라이드 " + n + "/" + (int)slides.Count);
                 dynamic slide = slides.Item(n);
                 if (!ScanShapes((object)slide.Shapes, (int)slide.SlideID, n, true, result)) blockedSlides.Add((int)slide.SlideID);
             }
@@ -52,11 +65,11 @@ namespace Byx.PowerPointTools
                 foreach (var entry in SnapshotEntries((object)window.Presentation))
                     if (blockedSlides.Contains(entry.SlideId) && (entry.Locked || entry.Picture) && known.Add(entry.Key)) result.Add(entry);
             }
-            liveCache = result; liveDeck = path; liveScan = DateTime.UtcNow;
+            liveCache = result; liveDeck = path; liveSlideCount=(int)slides.Count; liveScan = DateTime.UtcNow;
             return result;
         }
 
-        private static bool ScanShapes(object collection, int slideId, int number, bool top, List<ShapeEntry> result)
+        private static bool ScanShapes(object collection, int slideId, int number, bool top, List<ShapeEntry> result, bool parentLocked=false)
         {
             bool complete = true;
             dynamic shapes = collection;
@@ -74,13 +87,13 @@ namespace Byx.PowerPointTools
                     string source = picture ? ReadTag((object)shape, ImageSource.SourceTag) : null;
                     result.Add(new ShapeEntry { SlideId = slideId, SlideNumber = number,
                         ShapeId = (int)shape.Id, Name = (string)shape.Name, TopLevel = top,
-                        Picture = picture, EditablePicture = picture && top, Locked = locked,
+                        Picture = picture, EditablePicture = picture && !parentLocked, Locked = locked,
                         Source = string.IsNullOrEmpty(source) ? null : source,
                         Hash = picture ? ReadTag((object)shape, ImageSource.HashTag) : null });
                     result[result.Count - 1].Filtered = !string.IsNullOrEmpty(ReadTag((object)shape, FilterOriginal));
                     result[result.Count - 1].PackageLocked = !string.IsNullOrEmpty(ReadTag((object)shape, ImageSource.LockTag));
                 }
-                if (type == 6 && !ScanShapes((object)shape.GroupItems, slideId, number, false, result)) complete = false;
+                if (type == 6 && !ScanShapes((object)shape.GroupItems, slideId, number, false, result,parentLocked || locked)) complete = false;
                 } catch (ArgumentException) { complete = false; }
                 catch (COMException) { complete = false; }
             }
@@ -117,6 +130,7 @@ namespace Byx.PowerPointTools
         public void GuardSelection()
         {
             if (guarding || Busy || DialogOpen || !IsNormalEditing()) return;
+            RestoreLockedGeometry();
             if (!HasShapeSelection() && !HasTextSelection()) return;
             guarding = true;
             try
@@ -124,9 +138,19 @@ namespace Byx.PowerPointTools
                 dynamic selection = Window().Selection;
                 dynamic range = selection.ShapeRange;
                 bool blocked = false;
+                var available = new List<object>();
                 for (int i = 1; i <= (int)range.Count; i++)
-                    if (ContainsLock((object)range.Item(i))) { blocked = true; break; }
-                if (blocked) { selection.Unselect(); Say("잠긴 개체입니다. 잠금 목록에서 해제하세요."); }
+                {
+                    object shape=(object)range.Item(i);
+                    if(ContainsLock(shape))blocked=true;else available.Add(shape);
+                }
+                if (blocked) {
+                    blockedKeys=SelectionKeys();blockedAt=DateTime.UtcNow;
+                    selection.Unselect();
+                    bool first=true;
+                    foreach(dynamic shape in available){shape.Select(first?-1:0);first=false;}
+                    Say(available.Count==0?"잠긴 개체입니다. 잠금 목록에서 해제하세요.":"잠긴 개체를 제외한 "+available.Count+"개 개체를 선택했습니다.");
+                }
             }
             catch (COMException) { }
             catch (ArgumentException) { }
@@ -160,16 +184,21 @@ namespace Byx.PowerPointTools
             return false;
         }
 
-        private string ReplaceLivePicture(string key, ImageAsset asset, string reference, bool preserveFilter = false)
+        private string ReplaceLivePicture(string key, ImageAsset asset, string reference, bool preserveFilter = false, bool select = true, ShapeEntry knownEntry = null, string replacementName = null)
         {
+            using(BeginImageUndo())return ReplaceLivePictureCore(key,asset,reference,preserveFilter,select,knownEntry,replacementName);
+        }
+        private string ReplaceLivePictureCore(string key, ImageAsset asset, string reference, bool preserveFilter, bool select, ShapeEntry knownEntry, string replacementName)
+        {
+            string mapped=CurrentImageKey(key);if(mapped!=key){key=mapped;knownEntry=null;}
             dynamic old = LiveShape(key);
             int type = (int)old.Type;
             if (type != 13 && type != 11) throw new InvalidOperationException("이미지 개체만 교체할 수 있습니다.");
             if (!string.IsNullOrEmpty(ReadTag((object)old, ImageSource.LockTag)) || ContainsLock((object)old))
                 throw new InvalidOperationException("잠금을 해제한 뒤 이미지를 교체하세요.");
-            var entry = LiveEntries(false).FirstOrDefault(x => x.Key == key);
-            if (entry == null || !entry.TopLevel)
-                throw new InvalidOperationException("그룹 내부 그림은 그룹을 해제한 뒤 교체하세요.");
+            var entry = knownEntry ?? LiveEntries(false).FirstOrDefault(x => x.Key == key);
+            if (entry == null)throw new InvalidOperationException("교체할 그림을 찾지 못했습니다.");
+            if(!entry.TopLevel)return ReplaceGroupPicture(key,asset,reference,preserveFilter,select,entry,replacementName);
             dynamic slide = Window().Presentation.Slides.FindBySlideID(entry.SlideId);
             if (HasAnimation((object)slide, (int)old.Id))
                 throw new InvalidOperationException("애니메이션 또는 트리거가 연결된 그림은 보호를 위해 교체하지 않습니다.");
@@ -184,22 +213,42 @@ namespace Byx.PowerPointTools
                 dynamic crop = old.PictureFormat.Crop;
                 float pw = (float)crop.PictureWidth, ph = (float)crop.PictureHeight;
                 float ox = (float)crop.PictureOffsetX, oy = (float)crop.PictureOffsetY;
-                replacement = slide.Shapes.AddPicture(snapshot, 0, -1, left, top, width, height);
+                // Insert at intrinsic size. Starting with the cropped frame dimensions can
+                // establish a stretched picture transform before Office copies its crop/style.
+                replacement = slide.Shapes.AddPicture(snapshot, 0, -1, left, top, -1, -1);
+                if (!preserveFilter) {
+                    // Use Office's intrinsic ratio (including image orientation/DPI), not
+                    // the old cropped frame ratio. Keep crop zoom and normalized center.
+                    dynamic natural = replacement.PictureFormat.Crop;
+                    double ratio = (double)natural.PictureWidth / (double)natural.PictureHeight;
+                    var fit = PicturePlacement.Fill(width, height, pw, ph, ox, oy, ratio);
+                    pw = fit.Width; ph = fit.Height; ox = fit.OffsetX; oy = fit.OffsetY;
+                }
                 old.PickUp(); replacement.Apply();
                 replacement.LockAspectRatio = 0;
                 dynamic target = replacement.PictureFormat.Crop;
-                target.ShapeWidth = width; target.ShapeHeight = height;
                 target.PictureWidth = pw; target.PictureHeight = ph;
+                target.ShapeWidth = width; target.ShapeHeight = height;
                 target.PictureOffsetX = ox; target.PictureOffsetY = oy;
                 replacement.Left = left; replacement.Top = top;
-                replacement.Rotation = old.Rotation;
                 if ((int)old.HorizontalFlip == -1) replacement.Flip(0);
                 if ((int)old.VerticalFlip == -1) replacement.Flip(1);
+                // Flip changes Office's rotation representation; restore the angle last.
+                replacement.Rotation = old.Rotation;
                 replacement.PictureFormat.Brightness = old.PictureFormat.Brightness;
                 replacement.PictureFormat.Contrast = old.PictureFormat.Contrast;
                 replacement.PictureFormat.ColorType = old.PictureFormat.ColorType;
                 replacement.LockAspectRatio = old.LockAspectRatio;
-                replacement.Name = old.Name;
+                // Never commit a replacement if Office silently couples width/height or
+                // changes the crop. The original remains intact when validation fails.
+                if (Math.Abs((float)replacement.Left - left) > .15f || Math.Abs((float)replacement.Top - top) > .15f ||
+                    Math.Abs((float)replacement.Rotation - (float)old.Rotation) > .15f ||
+                    (int)replacement.HorizontalFlip != (int)old.HorizontalFlip || (int)replacement.VerticalFlip != (int)old.VerticalFlip ||
+                    Math.Abs((float)replacement.Width - width) > .15f || Math.Abs((float)replacement.Height - height) > .15f ||
+                    Math.Abs((float)target.PictureWidth - pw) > .15f || Math.Abs((float)target.PictureHeight - ph) > .15f ||
+                    Math.Abs((float)target.PictureOffsetX - ox) > .15f || Math.Abs((float)target.PictureOffsetY - oy) > .15f)
+                    throw new InvalidOperationException("그림 비율 또는 크롭을 그대로 유지할 수 없어 교체를 취소했습니다. 기존 그림은 유지됩니다.");
+                replacement.Name = replacementName ?? old.Name;
                 replacement.AlternativeText = old.AlternativeText;
                 for (int i = 1; i <= (int)old.Tags.Count; i++)
                     replacement.Tags.Add((string)old.Tags.Name(i), (string)old.Tags.Value(i));
@@ -217,8 +266,8 @@ namespace Byx.PowerPointTools
                 }
                 while ((int)replacement.ZOrderPosition > z + 1) replacement.ZOrder(3);
                 old.Delete(); committed = true;
-                replacement.Select(-1);
-                return entry.SlideId + ":" + (int)replacement.Id;
+                if (select) replacement.Select(-1);
+                string nextKey=entry.SlideId + ":" + (int)replacement.Id;imageKeyAliases[key]=nextKey;return nextKey;
             }
             finally
             {
@@ -294,16 +343,16 @@ namespace Byx.PowerPointTools
                         dynamic shape = FindShape((object)slide.Shapes, entry.ShapeId);
                         if (shape == null || ((int)shape.Type != 13 && (int)shape.Type != 11)) continue;
                         if (ReadTag((object)shape, "PPTTOOLS_NO_EXPORT") == "1") continue;
-                        string ext;
-                        byte[] bytes = package.ImageBytes(entry.Key, out ext);
-                        if (bytes == null || (ext != ".png" && ext != ".jpg" && ext != ".jpeg")) continue;
-                        string hash;
-                        using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
                         string existingSource = ReadTag((object)shape, ImageSource.SourceTag);
                         string existing = ImageSource.Resolve(path, existingSource);
                         // Keep an existing project-side source: it may have been edited externally.
                         if (existing != null && File.Exists(existing) && existing.StartsWith(folder + Path.DirectorySeparatorChar,
                             StringComparison.OrdinalIgnoreCase) && ImageSource.Decode(existingSource).StartsWith("R|")) continue;
+                        string ext;
+                        byte[] bytes = package.ImageBytes(entry.Key, out ext);
+                        if (bytes == null || (ext != ".png" && ext != ".jpg" && ext != ".jpeg")) continue;
+                        string hash;
+                        using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
                         Directory.CreateDirectory(folder);
                         string file = Path.Combine(folder, SymbolLibrary.SafeName(entry.Name) + "_" + hash.Substring(0, 12) + ext);
                         if (!File.Exists(file)) File.WriteAllBytes(file, bytes);

@@ -11,6 +11,7 @@ namespace Byx.PowerPointTools
     {
         public string Name, File, Preview, Category, Keywords, Kind, Style;
         public bool Native;
+        internal string DisplayHash;
     }
 
     internal sealed class SymbolLibrary
@@ -25,10 +26,14 @@ namespace Byx.PowerPointTools
             foreach(var item in items.OrderBy(x=>x.Category.StartsWith("건축 프로그램") || x.Category.StartsWith("교통")?0:1).ThenBy(x=>x.Style=="rounded"?0:1)) {
                 if(item.Kind=="icon") {
                     if((string.IsNullOrEmpty(category) || category=="전체") && !concepts.Add(Path.GetFileNameWithoutExtension(item.File)))continue;
-                    string key=item.File+"|"+File.GetLastWriteTimeUtc(item.File).Ticks,hash;
+                    string hash=item.DisplayHash;
+                    if(hash==null) {
+                    string key=item.File+"|"+File.GetLastWriteTimeUtc(item.File).Ticks;
                     if(!displayHashes.TryGetValue(key,out hash)) {
                         using(var stream=File.OpenRead(item.File))using(var sha=System.Security.Cryptography.SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(stream));
                         if(displayHashes.Count>4096)displayHashes.Clear();displayHashes[key]=hash;
+                    }
+                    item.DisplayHash=hash;
                     }
                     if(!hashes.Add(hash))continue;
                 }

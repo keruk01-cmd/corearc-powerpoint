@@ -26,7 +26,7 @@ namespace Byx.PowerPointTools
             string deck = RequireDeck(true);
             if (deck == null) throw new InvalidOperationException("필터 원본을 보관하려면 PPTX를 먼저 저장하세요.");
             var entry = LiveEntries(true).FirstOrDefault(x => x.Key == key);
-            if (entry == null || !entry.EditablePicture || entry.Locked) throw new InvalidOperationException("잠금이 해제된 그룹 밖 그림을 선택하세요.");
+            if (entry == null || !entry.EditablePicture || entry.Locked) throw new InvalidOperationException("그림과 상위 그룹의 잠금을 해제한 뒤 선택하세요.");
             dynamic shape = LiveShape(key);
             dynamic slide = Window().Presentation.Slides.FindBySlideID(entry.SlideId);
             if (HasAnimation((object)slide, entry.ShapeId)) throw new InvalidOperationException("애니메이션·트리거가 있는 그림은 필터를 지원하지 않습니다.");

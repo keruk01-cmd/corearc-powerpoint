@@ -27,6 +27,12 @@ namespace Byx.PowerPointTools
         public string Notice { get; private set; }
         public int Tab { get; set; }
         public event Action<string> Message;
+        internal event Action<int, string> RefreshProgress;
+
+        private void ReportRefresh(int percent, string text)
+        {
+            if (RefreshProgress != null) RefreshProgress(percent, text);
+        }
 
         private sealed class DeckCache
         {
@@ -319,6 +325,7 @@ namespace Byx.PowerPointTools
             {
                 dynamic shape = LiveShape(key);
                 shape.Tags.Add(FastLockTag, "1");
+                shape.Tags.Add(LockFrameTag,CaptureLockFrame((object)shape));
             }
             LastLock = keys.Last(); LastLockSlide = slide; LastLockDeck = Deck((object)Window());
             Window().Selection.Unselect();
@@ -366,6 +373,7 @@ namespace Byx.PowerPointTools
             {
                 dynamic shape = LiveShape(entry.Key);
                 shape.Tags.Delete(FastLockTag);
+                shape.Tags.Delete(LockFrameTag);
             }
             InvalidateLive();
             Say("선택 개체의 잠금을 해제했습니다.");
@@ -384,7 +392,7 @@ namespace Byx.PowerPointTools
             if (path == null) return;
             var asset = ImageAsset.Read(pathToImage);
             string reference = ImageSource.Encode(path, pathToImage, relative);
-            ReplaceLivePicture(key, asset, reference);
+            ReplaceLivePicture(key, asset, reference, replacementName: Path.GetFileNameWithoutExtension(pathToImage));
             InvalidateLive();
             Say("그림을 교체했습니다. 문서를 다시 열지 않고 반영했습니다.");
         }
@@ -437,7 +445,7 @@ namespace Byx.PowerPointTools
             if (entry.PackageLocked) return "선택 잠금 · 잠금 탭에서 해제";
             if (entry.Filtered) return "필터 적용 · 갱신 보류";
             if (entry.Source == null) return "포함 / 미관리";
-            if (!entry.EditablePicture) return "그룹 내부 · 교체 제한";
+            if (!entry.EditablePicture) return "상위 그룹 잠금 · 갱신 보류";
             try
             {
                 string file = ImageSource.Resolve(deck, entry.Source);
@@ -501,52 +509,81 @@ namespace Byx.PowerPointTools
 
         public void RefreshImages(IList<ShapeEntry> entries, bool automatic)
         {
+            if (Busy) return;
             dynamic window = Window();
             string path = Deck((object)window);
             if (!IsPptx(path)) return;
-            var resolved = new Dictionary<string, ImageAsset>(StringComparer.OrdinalIgnoreCase);
-            var changes = new List<Tuple<ShapeEntry, ImageAsset>>();
-            int missing = 0, failed = 0;
-            foreach (var entry in entries.Where(x => x.Source != null && x.EditablePicture && !x.Filtered && !x.Locked))
-            {
-                try
-                {
-                    string source = ImageSource.Resolve(path, entry.Source);
-                    if (source == null || (automatic && !IsLocal(source))) continue;
-                    string stamp = Stamp(source);
-                    if (stamp == null) { missing++; continue; }
-                    ImageAsset asset;
-                    if (!resolved.TryGetValue(source, out asset))
-                    {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int missing = 0, failed = 0, updated = 0, unchanged = 0, completed = 0, deferred = 0;
+            IDisposable imageUndo=null;
+            Busy = true;
+            try {
+                if (!automatic) ReportRefresh(0, "이미지 목록 확인 중…");
+                entries = entries ?? LiveEntries(true, !automatic);
+                var eligible = entries.Where(x => x.Source != null && x.EditablePicture && !x.Filtered && !x.Locked).ToList();
+                int total = eligible.Count;
+                var groups = new Dictionary<string, List<ShapeEntry>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in eligible) {
+                    try {
+                        string source = ImageSource.Resolve(path, entry.Source);
+                        if (source == null) { failed++; completed++; continue; }
+                        if (automatic && !IsLocal(source)) { deferred++; completed++; continue; }
+                        List<ShapeEntry> group;
+                        if (!groups.TryGetValue(source, out group)) { group = new List<ShapeEntry>(); groups.Add(source, group); }
+                        group.Add(entry);
+                    } catch (Exception error) { Log(error); failed++; completed++; }
+                }
+                foreach (var group in groups) {
+                    string source = group.Key;
+                    int groupStart = completed;
+                    Action progress = delegate {
+                        if (!automatic) ReportRefresh(total == 0 ? 100 : completed * 100 / total,
+                            "갱신 " + completed + "/" + total + " (" + (total == 0 ? 100 : completed * 100 / total) + "%) · " +
+                            watch.Elapsed.TotalSeconds.ToString("0.0") + "초 · " + Path.GetFileName(source));
+                    };
+                    progress();
+                    try {
+                        string stamp = Stamp(source);
+                        if (stamp == null) { missing += group.Value.Count; completed += group.Value.Count; continue; }
                         SourceProbe probe;
-                        if (automatic && probes.TryGetValue(source, out probe)
-                            && probe.Stamp == stamp && probe.Hash == entry.Hash) continue;
-                        asset = ImageAsset.Read(source);
-                        if (stamp != Stamp(source)) continue;
-                        probes[source] = new SourceProbe { Stamp = stamp, Hash = asset.Hash };
-                        resolved.Add(source, asset);
+                        // Manual refresh verifies file contents once per source, without decoding unchanged images.
+                        if (!automatic || !probes.TryGetValue(source, out probe) || probe.Stamp != stamp) {
+                            string hash;
+                            using (var stream = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                            using (var sha = System.Security.Cryptography.SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+                            if (stamp != Stamp(source)) throw new IOException("갱신 중 원본 파일이 변경되었습니다.");
+                            probes[source] = new SourceProbe { Stamp = stamp, Hash = hash };
+                        }
+                        probe = probes[source];
+                        var changed = group.Value.Where(x => x.Hash != probe.Hash).ToList();
+                        unchanged += group.Value.Count - changed.Count;
+                        completed += group.Value.Count - changed.Count;
+                        // Keep only one decoded source in memory, even when hundreds of files are linked.
+                        if (changed.Count > 0) {
+                            if(imageUndo==null)imageUndo=BeginImageUndo();
+                            var asset = ImageAsset.Read(source);
+                            if (asset.Hash != probe.Hash || stamp != Stamp(source)) throw new IOException("갱신 중 원본 파일이 변경되었습니다.");
+                            foreach (var entry in changed) {
+                                try { ReplaceLivePicture(entry.Key, asset, entry.Source, false, false, entry); updated++; }
+                                catch (Exception error) { Log(error); failed++; }
+                                completed++; progress();
+                            }
+                        }
+                    } catch (Exception error) {
+                        Log(error);
+                        // Entries already counted as unchanged are not failures.
+                        int pending = group.Value.Count - (completed - groupStart);
+                        failed += pending; completed += pending;
                     }
-                    if (asset.Hash != entry.Hash) changes.Add(Tuple.Create(entry, asset));
+                    finally { progress(); }
                 }
-                catch (IOException) { failed++; }
-                catch (UnauthorizedAccessException) { failed++; }
-                catch (ArgumentException) { failed++; }
-                catch (ExternalException) { failed++; }
-            }
-            if (changes.Count > 0)
-            {
-                int updated = 0;
-                foreach (var change in changes)
-                {
-                    try { ReplaceLivePicture(change.Item1.Key, change.Item2, change.Item1.Source); updated++; }
-                    catch (Exception error) { Log(error); failed++; }
-                }
-                InvalidateLive();
-                Say(updated + "개 그림 갱신" + (failed > 0 ? " · 갱신 불가 " + failed : "") + " · 저장하면 파일에 반영됩니다.");
-            }
-            else if (!automatic)
-                Say("갱신할 변경 없음" + (missing > 0 ? " · 원본 없음 " + missing : "") +
-                    (failed > 0 ? " · 읽기 실패 " + failed : ""));
+                if (updated > 0) InvalidateLive();
+                if (!automatic || updated > 0 || failed > 0)
+                    Say("갱신 완료 · 변경 " + updated + " · 동일 " + unchanged + " · 원본 없음 " + missing + " · 실패 " + failed +
+                        " · 제외 " + (entries.Count(x => x.Picture) - total + deferred) + " · " + watch.Elapsed.TotalSeconds.ToString("0.0") + "초" +
+                        (updated > 0 ? " · 저장하면 반영됩니다." : ""));
+                if (!automatic) ReportRefresh(100, Notice);
+            } finally { if(imageUndo!=null)imageUndo.Dispose();Busy = false; if (!automatic) ReportRefresh(-1, Notice); }
         }
 
         private bool Change(string path, Action<PresentationPackage> edit, bool automatic)
@@ -730,13 +767,33 @@ namespace Byx.PowerPointTools
         private static dynamic CopyShapes(object range, object destination)
         {
             dynamic source = range, slide = destination;
+            int expected=1;bool collection=false;
+            try {expected=(int)source.Count;collection=true;}catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){}catch(COMException){}
             for (int attempt = 0; ; attempt++) {
                 try {
                     source.Copy();
                     System.Threading.Thread.Sleep(100 + attempt * 100);
-                    return slide.Shapes.Paste();
+                    dynamic pasted=slide.Shapes.Paste();
+                    int actual=(int)pasted.Count;
+                    bool matches=actual==expected;
+                    if(matches)for(int i=1;i<=expected;i++)if(!CopiedShapeMatches(collection?(object)source.Item(i):(object)source,(object)pasted.Item(i))){matches=false;break;}
+                    if(matches)return pasted;
+                    pasted.Delete();
+                    if(attempt>=3)throw new InvalidOperationException("개체 복사 결과가 달라 작업을 취소했습니다 ("+expected+" → "+actual+"). 다시 시도해 주세요.");
                 } catch (COMException) { if (attempt >= 3) throw; }
             }
+        }
+
+        private static bool CopiedShapeMatches(object original,object copied) {
+            dynamic a=original,b=copied;
+            if((int)a.Type!=(int)b.Type)return false;
+            for(int i=1;i<=(int)a.Tags.Count;i++)
+                if(ReadTag(copied,(string)a.Tags.Name(i))!=(string)a.Tags.Value(i))return false;
+            if((int)a.Type==6) {
+                if((int)a.GroupItems.Count!=(int)b.GroupItems.Count)return false;
+                for(int i=1;i<=(int)a.GroupItems.Count;i++)if(!CopiedShapeMatches((object)a.GroupItems.Item(i),(object)b.GroupItems.Item(i)))return false;
+            }
+            return true;
         }
 
         private static void CenterRange(object value, float width, float height)
