@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -19,6 +19,24 @@ namespace Byx.PowerPointTools
         private readonly string root;
         private readonly bool templates;
         private static readonly Dictionary<string,string> displayHashes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        internal static void PrepareDisplayHashes(IList<SymbolItem> items)
+        {
+            // Different byte lengths cannot be duplicates. Only open potential duplicates.
+            foreach(var group in items.Where(x=>x.Kind=="icon").GroupBy(x=>new FileInfo(x.File).Length)) {
+                if(group.Count()==1){group.First().DisplayHash="length:"+group.Key;continue;}
+                foreach(var item in group) {
+                    string key=item.File+"|"+File.GetLastWriteTimeUtc(item.File).Ticks+"|"+group.Key;
+                    lock(displayHashes) {
+                        string hash;
+                        if(!displayHashes.TryGetValue(key,out hash)) {
+                            using(var stream=File.OpenRead(item.File))using(var sha=System.Security.Cryptography.SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(stream));
+                            if(displayHashes.Count>16384)displayHashes.Clear();displayHashes[key]=hash;
+                        }
+                        item.DisplayHash=hash;
+                    }
+                }
+            }
+        }
         internal static IEnumerable<SymbolItem> DisplayItems(IEnumerable<SymbolItem> items,string category)
         {
             var concepts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -29,11 +47,13 @@ namespace Byx.PowerPointTools
                     string hash=item.DisplayHash;
                     if(hash==null) {
                     string key=item.File+"|"+File.GetLastWriteTimeUtc(item.File).Ticks;
+                    lock(displayHashes) {
                     if(!displayHashes.TryGetValue(key,out hash)) {
                         using(var stream=File.OpenRead(item.File))using(var sha=System.Security.Cryptography.SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(stream));
                         if(displayHashes.Count>4096)displayHashes.Clear();displayHashes[key]=hash;
                     }
                     item.DisplayHash=hash;
+                    }
                     }
                     if(!hashes.Add(hash))continue;
                 }
@@ -75,7 +95,7 @@ namespace Byx.PowerPointTools
                 string keywords = file + ".keywords.txt";
                 var item = new SymbolItem { Name = Path.GetFileNameWithoutExtension(file), File = file, Native = native,Kind="",Style="",
                     Category = folder == root ? (templates ? "내 양식" : "내 심볼") : folder.Substring(root.Length + 1).Replace('\\', '/'),
-                    Keywords = File.Exists(keywords) ? File.ReadAllText(keywords) : "",
+                    Keywords = "",
                     Preview = native || recipe ? Path.Combine(folder, ".previews", Path.GetFileName(file) + ".png") : file };
                 string metadata=recipe?file:file+".asset.xml";
                 if(File.Exists(metadata)) {
@@ -91,6 +111,8 @@ namespace Byx.PowerPointTools
                 if(item.Category.StartsWith("Google Rounded/")){item.Style="rounded";item.Category=item.Category.Substring("Google Rounded/".Length);}
                 else if(item.Category.StartsWith("Google Outlined/")){item.Style="outlined";item.Category=item.Category.Substring("Google Outlined/".Length);}
                 else if(item.Category.StartsWith("COREARC 편집/"))item.Category=item.Category.Substring("COREARC 편집/".Length);
+                // User tags override bundled metadata, including an intentionally empty value.
+                if(File.Exists(keywords))item.Keywords=File.ReadAllText(keywords);
                 yield return item;
             }
             foreach (string child in Directory.GetDirectories(folder).Where(x => !Path.GetFileName(x).StartsWith(".") &&
@@ -161,6 +183,15 @@ namespace Byx.PowerPointTools
                 File.Move(stage, target);
             }
             finally { PowerPointSession.TryDelete(stage); PowerPointSession.TryDelete(preview); }
+        }
+
+        internal void SetKeywords(SymbolItem item,string value)
+        {
+            string full=Path.GetFullPath(item.File);
+            if(!full.StartsWith(root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+                throw new InvalidOperationException("라이브러리 안의 심볼을 선택하세요.");
+            File.WriteAllText(full+".keywords.txt",value);
+            item.Keywords=value;
         }
 
         public void Delete(SymbolItem item)

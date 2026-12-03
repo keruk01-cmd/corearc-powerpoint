@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
@@ -24,7 +24,7 @@ namespace Byx.PowerPointTools
             page.Controls.Add(Buttons(Button("선택으로 블록 만들기",CreateSelectedBlock,true),Button("연결 복사 삽입",InsertSelectedBlock,false)),0,1);
             blockAutomatic.CheckedChanged+=delegate{if(session!=null)session.BlockAuto=blockAutomatic.Checked;};
             page.Controls.Add(blockAutomatic,0,2);page.Controls.Add(blocks,0,3);
-            page.Controls.Add(Buttons(Button("이 블록으로 모두 반영",SyncSelectedBlock,true),MoreButton(new[]{"슬라이드로 이동","이름 변경…","블록 해제","목록 새로고침"},new Action[]{NavigateBlock,RenameSelectedBlock,DetachSelectedBlock,RefreshBlocks})),0,4);
+            page.Controls.Add(Buttons(Button("이 블록으로 모두 반영",SyncSelectedBlock,true),Button("목록 새로고침",RefreshBlocksNow,false),MoreButton(new[]{"슬라이드로 이동","이름 변경…","블록 해제"},new Action[]{NavigateBlock,RenameSelectedBlock,DetachSelectedBlock})),0,4);
             page.Controls.Add(LabelOf("그룹·표·차트를 편집한 뒤 바깥을 클릭하세요.\n블록 해제 시 원래 개체 형식으로 남습니다."),0,5);
             var menu=new ContextMenuStrip();blocks.ContextMenuStrip=menu;
             Action<string,Action> add=(name,action)=>menu.Items.Add(name,null,delegate{Run(action);});
@@ -34,21 +34,25 @@ namespace Byx.PowerPointTools
             return page;
         }
         private BlockEntry SelectedBlock() {
-            if(blocks.SelectedItems.Count!=1)throw new InvalidOperationException("블록 목록에서 기준이 될 배치 한 개를 선택하세요.");
-            return (BlockEntry)blocks.SelectedItems[0].Tag;
+            if(blocks.SelectedItems.Count==1)return (BlockEntry)blocks.SelectedItems[0].Tag;
+            string selected=session.SelectedBlockKey();
+            var entry=session.ReadBlocks().FirstOrDefault(x=>x.Key==selected);
+            if(entry==null)throw new InvalidOperationException("슬라이드나 블록 목록에서 기준 블록 한 개를 선택하세요.");
+            return entry;
         }
         internal void RefreshBlocks() {
-            if(session==null || !Visible || tabs.SelectedIndex!=4)return;
-            var entries=session.ReadBlocks();
+            if(session==null || !Visible || ActiveTab!=4)return;
+            var entries=session.ReadBlocks(false);
             string stamp=deck+"|"+string.Join("\n",entries.Select(x=>x.Key+"|"+x.Name+"|"+x.Id+"|"+x.SlideNumber+"|"+session.BlockStatus(x.Id)));
             if(blockAutomatic.Checked!=session.BlockAuto)blockAutomatic.Checked=session.BlockAuto;
             if(stamp==blockStamp)return;blockStamp=stamp;
-            string key=blocks.SelectedItems.Count==1?((BlockEntry)blocks.SelectedItems[0].Tag).Key:null;
+            string key=blocks.SelectedItems.Count==1?((BlockEntry)blocks.SelectedItems[0].Tag).Key:session.SelectedBlockKey();
             var counts=entries.GroupBy(x=>x.Id).ToDictionary(x=>x.Key,x=>x.Count());
             blocks.BeginUpdate();try {
                 blocks.Items.Clear();foreach(var entry in entries){var row=new ListViewItem(new[]{entry.Name+" · "+counts[entry.Id],entry.SlideNumber.ToString(),session.BlockStatus(entry.Id)}){Tag=entry,ToolTipText=session.BlockStatus(entry.Id)};blocks.Items.Add(row);row.Selected=entry.Key==key;}
             }finally{blocks.EndUpdate();}
         }
+        private void RefreshBlocksNow(){session.ReadBlocks();blockStamp=null;RefreshBlocks();}
         internal void CreateSelectedBlock() {
             session.CreateBlock(null);ShowTab(4);RefreshBlocks();
         }

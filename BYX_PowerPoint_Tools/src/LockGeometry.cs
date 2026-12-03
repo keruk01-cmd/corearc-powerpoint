@@ -7,8 +7,21 @@ namespace Byx.PowerPointTools {
     internal sealed partial class PowerPointSession {
         internal const string LockFrameTag="COREARC_LOCK_FRAME";
         private string lockFrameWindow;
+        private object lockFrameDocument;
         private int lockFrameRevision=-1;
         private readonly Dictionary<int,float[]> lockFrames=new Dictionary<int,float[]>();
+        private readonly Dictionary<object,Dictionary<string,string>> sessionLockFrames=new Dictionary<object,Dictionary<string,string>>();
+        private string SessionLockFrame(object value,int slide,bool reset) {
+            object document=(object)Window().Presentation;Dictionary<string,string> frames;
+            if(!sessionLockFrames.TryGetValue(document,out frames)){frames=new Dictionary<string,string>();sessionLockFrames.Add(document,frames);}
+            dynamic shape=value;string key=slide+":"+(int)shape.Id,saved;
+            // On a new presentation instance, its current position is authoritative.
+            if(reset || !frames.TryGetValue(key,out saved)) {
+                saved=CaptureLockFrame(value);frames[key]=saved;
+                if(ReadTag(value,LockFrameTag)!=saved)shape.Tags.Add(LockFrameTag,saved);
+            }
+            return saved;
+        }
         private List<string> blockedKeys=new List<string>();
         private DateTime blockedAt;
         private static string CaptureLockFrame(object value) {
@@ -20,8 +33,7 @@ namespace Byx.PowerPointTools {
             for(int i=1;i<=(int)shapes.Count;i++)try {
                 dynamic shape=shapes.Item(i);
                 if(!string.IsNullOrEmpty(ReadTag((object)shape,FastLockTag))) {
-                    string saved=ReadTag((object)shape,LockFrameTag);
-                    if(string.IsNullOrEmpty(saved)){saved=CaptureLockFrame((object)shape);shape.Tags.Add(LockFrameTag,saved);}
+                    string saved=SessionLockFrame((object)shape,CurrentSlideId(),false);
                     var parts=saved.Split('|');var frame=new float[5];bool valid=parts.Length==5;
                     for(int n=0;valid && n<5;n++)valid=float.TryParse(parts[n],NumberStyles.Float,CultureInfo.InvariantCulture,out frame[n]);
                     if(valid)lockFrames[(int)shape.Id]=frame;
@@ -32,7 +44,8 @@ namespace Byx.PowerPointTools {
             if(Busy || DialogOpen || !IsNormalEditing())return;
             dynamic slide=CurrentSlide();if(slide==null)return;
             string identity=(string)Window().Presentation.FullName+"|"+(int)slide.SlideID;
-            if(identity!=lockFrameWindow || lockFrameRevision!=Revision){lockFrames.Clear();ReadLockFrames((object)slide.Shapes);lockFrameWindow=identity;lockFrameRevision=Revision;}
+            object document=(object)Window().Presentation;
+            if(!object.ReferenceEquals(document,lockFrameDocument) || identity!=lockFrameWindow || lockFrameRevision!=Revision){lockFrames.Clear();ReadLockFrames((object)slide.Shapes);lockFrameWindow=identity;lockFrameDocument=document;lockFrameRevision=Revision;}
             foreach(var pair in lockFrames)try {
                 dynamic shape=FindShape((object)slide.Shapes,pair.Key);if(shape==null || string.IsNullOrEmpty(ReadTag((object)shape,FastLockTag)))continue;
                 var f=pair.Value;

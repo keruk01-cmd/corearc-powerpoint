@@ -18,7 +18,7 @@ namespace Byx.PowerPointTools {
             if(root==null)throw new InvalidOperationException("그룹을 찾지 못했습니다.");
             RequireBlockSafe((object)root,(object)slide);
             var frame=new PictureFrame((object)picture);
-            var fit=PicturePlacement.Fill(frame.Width,frame.Height,frame.PictureWidth,frame.PictureHeight,frame.OffsetX,frame.OffsetY,(double)asset.Width/asset.Height);
+            var fit=PicturePlacement.Fill(frame.Width,frame.Height,frame.PictureWidth,frame.PictureHeight,frame.OffsetX,frame.OffsetY,asset.AspectRatio);
             string snapshot=Path.Combine(Path.GetTempPath(),"corearc-group-image-"+Guid.NewGuid().ToString("N")+".pptx");
             dynamic temp=null,copy=null;bool committed=false,wasBusy=Busy;Busy=true;
             try {
@@ -37,9 +37,12 @@ namespace Byx.PowerPointTools {
                 while((int)copy.ZOrderPosition>(int)root.ZOrderPosition+1)copy.ZOrder(3);
                 var map=new Dictionary<string,string>();MapGroupKeys((object)root,(object)copy,entry.SlideId,map);
                 string next=map[key];dynamic nextPicture=FindShape((object)copy.GroupItems,int.Parse(next.Split(':')[1]));
+                EstablishPictureBaseline((object)nextPicture,asset.Hash);
+                if(!preserveFilter)nextPicture.Tags.Delete(FilterEmbedded);
                 nextPicture.Rotation=frame.Rotation;nextPicture.Left=frame.Left;nextPicture.Top=frame.Top;
                 var after=new PictureFrame((object)nextPicture);
                 if(Math.Abs(after.Left-frame.Left)>.15 || Math.Abs(after.Top-frame.Top)>.15 || Math.Abs(after.Width-frame.Width)>.15 || Math.Abs(after.Height-frame.Height)>.15 || Math.Abs(after.Rotation-frame.Rotation)>.15 || Math.Abs(after.PictureWidth-(preserveFilter?frame.PictureWidth:fit.Width))>.15 || Math.Abs(after.PictureHeight-(preserveFilter?frame.PictureHeight:fit.Height))>.15)throw new InvalidOperationException("그룹 그림의 배치·크롭 검증에 실패했습니다.");
+                VerifyReplacementContent(next,asset);
                 root.Delete();committed=true;foreach(var pair in map)imageKeyAliases[pair.Key]=pair.Value;
                 if(watchedBlock!=null && map.ContainsKey(watchedBlock))watchedBlock=map[watchedBlock];
                 var pending=blockPending.ToArray();blockPending.Clear();foreach(string prior in pending)blockPending.Enqueue(map.ContainsKey(prior)?map[prior]:prior);

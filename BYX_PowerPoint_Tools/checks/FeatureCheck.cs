@@ -11,6 +11,7 @@ internal static class FeatureCheck
     private static void Main(string[] args)
     {
         var library = new SymbolLibrary(Path.Combine(args[0], "library"));
+        Check(!PowerPointSession.ContentMatches(null,"ABC") && !PowerPointSession.ContentMatches("ABC",null) && !PowerPointSession.ContentMatches("ABC","DEF") && PowerPointSession.ContentMatches("ABC","abc"),"image refresh fails closed for missing or changed content baselines");
         var entries = library.Read().ToList();
         Check(entries.Count == 1394, "base pack plus 108 program variants and 6 editable designs found");
         Check(entries.Count(x => x.Style=="rounded" && SymbolLibrary.Matches(x, "전체", "인포")) == 1, "Korean synonym search");
@@ -19,6 +20,15 @@ internal static class FeatureCheck
             Check(entries.Any(x=>x.Name==name && x.Style=="rounded"),"requested program: "+name);
         Check(entries.Any(x => SymbolLibrary.Matches(x, "전체", "mechanical parking")), "English multi-word search");
         Check(!entries.Any(x => SymbolLibrary.Matches(x, "PPT 표지", "elevator")), "category isolation");
+        var tagged=entries.First(x=>x.Kind=="icon");string originalTags=tagged.Keywords;
+        library.SetKeywords(tagged,"사용자태그 custom-tag");
+        Check(library.Read().Single(x=>x.File==tagged.File).Keywords=="사용자태그 custom-tag","custom tags override bundled metadata after reload");
+        library.SetKeywords(tagged,"");
+        Check(library.Read().Single(x=>x.File==tagged.File).Keywords=="","empty tags remain empty after reload");
+        library.SetKeywords(tagged,originalTags);
+        var before=SymbolLibrary.DisplayItems(entries,"전체").Select(x=>x.File).ToArray();
+        SymbolLibrary.PrepareDisplayHashes(entries);
+        Check(before.SequenceEqual(SymbolLibrary.DisplayItems(entries,"전체").Select(x=>x.File)),"size-based hash optimization preserves duplicate filtering");
         library.Put("사용자 심볼", "user.png", (file, preview) => File.Copy(entries[0].File, file));
         Check(library.Read().Any(x => x.Category == "내 심볼" && x.Name == "사용자 심볼"), "user files remain directly accessible");
         using (var source = new Bitmap(64, 48)) {

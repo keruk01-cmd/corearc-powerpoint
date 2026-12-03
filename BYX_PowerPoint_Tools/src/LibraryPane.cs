@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -36,7 +36,7 @@ namespace Byx.PowerPointTools
             symbolColor.ColorChanged+=delegate { ResetLibraryColors(); };
             coverBackground.ColorChanged+=delegate { ResetLibraryColors(); };
             badgeNumber.TextChanged+=delegate { ResetLibraryColors(); };
-            libraryThumbnailTimer.Tick+=delegate { if(tabs.SelectedIndex==3)LoadTemplateThumbnails();else LoadLibraryThumbnails(); };libraryThumbnailTimer.Start();
+            libraryThumbnailTimer.Tick+=delegate { if(ActiveTab==3)LoadTemplateThumbnails();else LoadLibraryThumbnails(); };libraryThumbnailTimer.Start();
             searchDelay.Tick+=delegate {searchDelay.Stop();FilterLibrary();};
             Disposed+=delegate {searchDelay.Dispose();};
             try {
@@ -55,7 +55,7 @@ namespace Byx.PowerPointTools
         }
         private void LoadLibraryThumbnails()
         {
-            if(!Visible || tabs.SelectedIndex!=2 || symbols.Items.Count==0 || !symbols.IsHandleCreated)return;
+            if(!Visible || ActiveTab!=2 || symbols.Items.Count==0 || !symbols.IsHandleCreated)return;
             if(symbolThumbs.Images.Count>384) {symbolThumbs.Images.Clear();foreach(ListViewItem row in symbols.Items)row.ImageKey="";}
             var handle=symbolThumbs.Handle;int loaded=0;
             for(int i=FirstVisibleIndex(symbols);i<symbols.Items.Count && loaded<4;i++) {

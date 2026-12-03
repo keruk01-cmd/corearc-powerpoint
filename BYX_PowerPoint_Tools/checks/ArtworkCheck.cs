@@ -109,12 +109,18 @@ internal static class ArtworkCheck
             Check(locks.ContextMenuStrip.Items.Cast<ToolStripItem>().Count(x=>x.Text.StartsWith("잠금 해제"))==1 && locks.ContextMenuStrip.Items.Cast<ToolStripItem>().Any(x=>x.Text=="잠금 해제"),"lock context menu has one unified unlock action");
             pane.Size=new Size(445,680);pane.CreateControl();pane.ShowTab(2);
             typeof(ToolPane).GetMethod("ReloadLibrary",Private).Invoke(pane,null);
+            ((Timer)typeof(ToolPane).GetField("libraryThumbnailTimer",Private).GetValue(pane)).Stop();
+            var loadWatch=System.Diagnostics.Stopwatch.StartNew();
+            while((bool)typeof(ToolPane).GetField("libraryReading",Private).GetValue(pane) && loadWatch.ElapsedMilliseconds<30000){Application.DoEvents();System.Threading.Thread.Sleep(10);}
+            Check(!(bool)typeof(ToolPane).GetField("libraryReading",Private).GetValue(pane),"background library loading completes");
+            Console.WriteLine("Library load ms: "+loadWatch.ElapsedMilliseconds);
             Save(pane,Path.Combine(args[1],"library-pane.png"));
             typeof(ToolPane).GetMethod("LoadLibraryThumbnails",Private).Invoke(pane,null);
             Save(pane,Path.Combine(args[1],"library-loaded.png"));
             var thumbs=(ImageList)typeof(ToolPane).GetField("symbolThumbs",Private).GetValue(pane);
             Check(thumbs.Images.Count>0 && thumbs.Images.Count<=4,"icon list loads a bounded visible batch");
             var symbols=(ListView)typeof(ToolPane).GetField("symbols",Private).GetValue(pane);
+            Check(symbols.ContextMenuStrip.Items.Cast<ToolStripItem>().Any(x=>x.Text=="태그 설정…") && symbols.ContextMenuStrip.Items.Cast<ToolStripItem>().Any(x=>x.Text=="삭제"),"symbol context menu supports tags and deletion");
             Check(symbols.Items.Count>500 && symbols.Items.Count<=750,"default list collapses duplicate icon concepts and identical files");
             Check(symbols.View==View.LargeIcon && symbols.GetItemRect(1).Left>symbols.GetItemRect(0).Left,"symbols form multiple grid columns");
             var category=(ComboBox)typeof(ToolPane).GetField("symbolCategory",Private).GetValue(pane);
@@ -135,6 +141,23 @@ internal static class ArtworkCheck
             blockRows.Items.Add(new ListViewItem(new[]{"공통 타이틀 · 3","2","연결됨"}));
             Save(pane,Path.Combine(args[1],"block-pane.png"));
             Check(blockRows.Visible,"fifth navigation page exposes block manager");
+            pane.ShowTab(0);Check(locks.Visible && !images.Visible,"lock ribbon route opens shared management tab");
+            Save(pane,Path.Combine(args[1],"management-locks.png"));
+            pane.ShowTab(1);Check(images.Visible && !locks.Visible,"image ribbon route opens shared management tab");
+            Check(((NavigationTabs)typeof(ToolPane).GetField("tabs",Private).GetValue(pane)).SelectedIndex==0,"both managers share first navigation page");
+            Save(pane,Path.Combine(args[1],"management-images.png"));
+            typeof(ToolPane).GetField("session",Private).SetValue(pane,new PowerPointSession(null));
+            typeof(ToolPane).GetField("deck",Private).SetValue(pane,planDeck);
+            images.Items.Clear();
+            var pathEntry=new ShapeEntry {SlideId=1,ShapeId=91,Name="Path check",Picture=true,EditablePicture=true,Source=ImageSource.Encode(planDeck,Path.Combine(oldFolder,"source.png"),true)};
+            var pathRow=new ListViewItem(new[]{"","Path check","상대경로"}){Tag=pathEntry};images.Items.Add(pathRow);pathRow.Selected=true;
+            typeof(ToolPane).GetMethod("ShowSourceDetails",Private).Invoke(pane,null);
+            var popup=(ToolStripDropDown)typeof(ToolPane).GetField("sourcePopup",Private).GetValue(pane);
+            var pathFields=((ToolStripControlHost)popup.Items[0]).Control.Controls.OfType<TextBox>().ToArray();
+            Check(popup.AutoClose && pathFields.Length==3 && pathFields[2].Text==Path.Combine(oldFolder,"source.png"),"path popup auto-closes outside and exposes three individual paths");
+            typeof(Control).GetMethod("OnKeyDown",Private).Invoke(pathFields[0],new object[]{new KeyEventArgs(Keys.Escape)});
+            Check(!popup.Visible,"Escape closes path popup from focused path field");
+            Application.DoEvents();
         }
         using(var dialog=new FilterDialog(Path.Combine(args[0],"checks","Replacement.png")))Save(dialog,Path.Combine(args[1],"filter-dialog.png"));
         using(var picker=new RgbColorPicker()) {picker.Value=Color.FromArgb(12,45,200);Check(picker.Value.ToArgb()==Color.FromArgb(12,45,200).ToArgb(),"RGB controls preserve exact channel values");}

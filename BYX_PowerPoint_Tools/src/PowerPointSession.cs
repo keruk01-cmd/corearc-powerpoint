@@ -325,7 +325,7 @@ namespace Byx.PowerPointTools
             {
                 dynamic shape = LiveShape(key);
                 shape.Tags.Add(FastLockTag, "1");
-                shape.Tags.Add(LockFrameTag,CaptureLockFrame((object)shape));
+                SessionLockFrame((object)shape,slide,true);
             }
             LastLock = keys.Last(); LastLockSlide = slide; LastLockDeck = Deck((object)Window());
             Window().Selection.Unselect();
@@ -386,13 +386,45 @@ namespace Byx.PowerPointTools
             Connect(selection[0], pathToImage, relative);
         }
 
+        internal void RenameShape(string key,string name) {
+            if(string.IsNullOrWhiteSpace(name))throw new ArgumentException("그림 이름을 입력하세요.");
+            dynamic shape=LiveShape(CurrentImageKey(key));
+            if(!string.IsNullOrEmpty(ReadTag((object)shape,ImageSource.LockTag)))throw new InvalidOperationException("완전 잠금을 해제한 뒤 이름을 변경하세요.");
+            app.StartNewUndoEntry();
+            shape.Name=name.Trim();
+            InvalidateLive();Say("PPT 개체 이름을 변경했습니다. 원본 파일명과 연결 경로는 유지됩니다.");
+        }
+        internal void EditImageSource(string key,string file,bool relative)
+        {
+            string path=RequireDeck(true);if(path==null)return;
+            var entry=LiveEntries(true).FirstOrDefault(x=>x.Key==key);
+            if(entry==null || !entry.Picture || entry.Locked || !entry.EditablePicture)throw new InvalidOperationException("잠금 해제된 이미지를 선택하세요.");
+            if(!File.Exists(file))throw new FileNotFoundException("원본 이미지 파일이 없습니다.",file);
+            ImageAsset.Read(file); // Validate before changing any document tags.
+            string reference=ImageSource.Encode(path,file,relative);
+            dynamic shape=LiveShape(key);
+            ReadCurrentContentHashes(new[]{entry});
+            app.StartNewUndoEntry();
+            shape.Tags.Add(entry.Filtered?FilterSource:ImageSource.SourceTag,reference);
+            EstablishPictureBaseline((object)shape,entry.ContentHash);
+            shape.Tags.Add(ImageSource.HashTag,entry.ContentHash);
+            if(!entry.Filtered)shape.Tags.Delete("PPTTOOLS_NO_EXPORT");
+            InvalidateLive();Say(entry.Filtered?"연결 경로를 저장했습니다. 필터 원본 복원 후 갱신할 수 있습니다.":"연결 경로를 저장했습니다. 갱신하면 새 원본이 반영됩니다.");
+        }
+
         public void Connect(string key, string pathToImage, bool relative)
         {
             string path = RequireDeck(true);
             if (path == null) return;
             var asset = ImageAsset.Read(pathToImage);
             string reference = ImageSource.Encode(path, pathToImage, relative);
-            ReplaceLivePicture(key, asset, reference, replacementName: Path.GetFileNameWithoutExtension(pathToImage));
+            key=CurrentImageKey(key);
+            dynamic slide=Window().Presentation.Slides.FindBySlideID(int.Parse(key.Split(':')[0]));
+            var selectedSlide=new List<ShapeEntry>();
+            ScanShapes((object)slide.Shapes,(int)slide.SlideID,(int)slide.SlideIndex,true,selectedSlide);
+            var entry=selectedSlide.FirstOrDefault(x=>x.Key==key);
+            if(entry==null || !entry.EditablePicture || entry.Locked)throw new InvalidOperationException("잠금 해제된 그림 한 개를 선택하세요.");
+            ReplaceLivePicture(key, asset, reference, knownEntry:entry, replacementName: Path.GetFileNameWithoutExtension(pathToImage));
             InvalidateLive();
             Say("그림을 교체했습니다. 문서를 다시 열지 않고 반영했습니다.");
         }
@@ -412,6 +444,7 @@ namespace Byx.PowerPointTools
                 picture.Name = Path.GetFileNameWithoutExtension(pathToImage);
                 picture.Tags.Add(ImageSource.SourceTag, reference);
                 picture.Tags.Add(ImageSource.HashTag, asset.Hash);
+                EstablishPictureBaseline((object)picture,asset.Hash);
             }
             catch
             {
@@ -442,6 +475,7 @@ namespace Byx.PowerPointTools
 
         public string SourceStatus(string deck, ShapeEntry entry)
         {
+            if(entry.ExternalEdit)return "PPT 편집 보존 · 이전 연결 차단";
             if (entry.PackageLocked) return "선택 잠금 · 잠금 탭에서 해제";
             if (entry.Filtered) return "필터 적용 · 갱신 보류";
             if (entry.Source == null) return "포함 / 미관리";
@@ -510,6 +544,7 @@ namespace Byx.PowerPointTools
         public void RefreshImages(IList<ShapeEntry> entries, bool automatic)
         {
             if (Busy) return;
+            entries=SafeRefreshEntries(entries);
             dynamic window = Window();
             string path = Deck((object)window);
             if (!IsPptx(path)) return;

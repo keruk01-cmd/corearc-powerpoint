@@ -18,7 +18,7 @@ namespace Byx.PowerPointTools
         public int SlideId, SlideNumber, ShapeId;
         public string Name, Source, Hash, PackageLockKey;
         internal string ContentHash;
-        public bool Picture, EditablePicture, Locked, TopLevel;
+        public bool Picture, EditablePicture, Locked, TopLevel, ExternalEdit;
         public bool Filtered { get; set; }
         public bool PackageLocked { get; set; }
         public string Key { get { return SlideId + ":" + ShapeId; } }
@@ -29,6 +29,7 @@ namespace Byx.PowerPointTools
         public byte[] Bytes;
         public string Extension, Hash;
         public int Width, Height;
+        public double AspectRatio;
 
         public static ImageAsset Read(string path)
         {
@@ -46,6 +47,11 @@ namespace Byx.PowerPointTools
                     offset += read;
                 }
             }
+            return FromBytes(bytes);
+        }
+        internal static ImageAsset FromBytes(byte[] bytes)
+        {
+            if(bytes==null || bytes.Length==0 || bytes.Length>128L*1024*1024)throw new InvalidDataException("이미지 데이터 크기를 확인하세요.");
             using (var data = new MemoryStream(bytes))
             using (var image = Image.FromStream(data, false, true))
             using (var sha = SHA256.Create())
@@ -54,9 +60,15 @@ namespace Byx.PowerPointTools
                 string extension = format == ImageFormat.Png.Guid ? "png" :
                     format == ImageFormat.Jpeg.Guid ? "jpeg" : null;
                 if (extension == null) throw new InvalidDataException("JPG와 PNG 이미지를 사용할 수 있습니다.");
+                int orientation=1;
+                if(image.PropertyIdList.Contains(0x112)) {
+                    var value=image.GetPropertyItem(0x112).Value;
+                    if(value.Length>=2)orientation=BitConverter.ToUInt16(value,0);
+                }
                 return new ImageAsset
                 {
                     Bytes = bytes, Extension = extension, Width = image.Width, Height = image.Height,
+                    AspectRatio=orientation>=5 && orientation<=8?(double)image.Height/image.Width:(double)image.Width/image.Height,
                     Hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "")
                 };
             }
@@ -435,12 +447,13 @@ namespace Byx.PowerPointTools
             dirty.Add(node.Part);
         }
 
-        public void SetImage(string key, string source, ImageAsset image)
+        public void SetImage(string key, string source, ImageAsset image,bool repairMissing=false)
         {
             var node = Node(key);
-            if (!node.Entry.EditablePicture)
-                throw new InvalidOperationException("일반 JPG·PNG 그림을 선택해 주세요. 고급 이미지 필터가 적용된 그림은 연결할 수 없습니다.");
             var blip = Blip(node);
+            bool missing=blip!=null && !blip.DescendantsAndSelf().Attributes().Any(a=>a.Name==R+"embed" || a.Name==R+"link");
+            if (!node.Entry.EditablePicture && !(repairMissing && missing))
+                throw new InvalidOperationException("일반 JPG·PNG 그림을 선택해 주세요. 고급 이미지 필터가 적용된 그림은 연결할 수 없습니다.");
             string part = "ppt/media/byx_" + image.Hash + "." + image.Extension;
             if (zip.GetEntry(part) == null && !media.ContainsKey(part)) media.Add(part, image.Bytes);
             EnsureType("Default", "Extension", image.Extension, "image/" + image.Extension);
@@ -468,8 +481,16 @@ namespace Byx.PowerPointTools
                 { ImageSource.SourceTag, null }, { ImageSource.HashTag, null }
             });
         }
-        internal void SetImagePlacement(string key,string source,ImageAsset image,float width,float height,float pw,float ph,float ox,float oy,bool preserveFilter,string name,int flipH,int flipV) {
-            SetImage(key,source,image);var node=Node(key);
+        internal PicturePlacement StoredCrop(string key,float width,float height) {
+            var crop=Node(key).Shape.Element(P+"blipFill").Element(A+"srcRect");
+            Func<string,double> read=n=>crop==null?0:((double?)crop.Attribute(n)??0)/100000;
+            double l=read("l"),r=read("r"),t=read("t"),b=read("b");
+            if(1-l-r<=0 || 1-t-b<=0)throw new InvalidDataException("저장된 크롭 범위가 올바르지 않습니다.");
+            float pw=(float)(width/(1-l-r)),ph=(float)(height/(1-t-b));
+            return new PicturePlacement{Width=pw,Height=ph,OffsetX=(float)((r-l)*pw/2),OffsetY=(float)((b-t)*ph/2)};
+        }
+        internal void SetImagePlacement(string key,string source,ImageAsset image,float width,float height,float pw,float ph,float ox,float oy,bool preserveFilter,string name,int flipH,int flipV,bool repairMissing=false) {
+            SetImage(key,source,image,repairMissing);var node=Node(key);
             var fill=node.Shape.Element(P+"blipFill");var crop=fill.Element(A+"srcRect");
             if(crop==null){crop=new XElement(A+"srcRect");fill.Element(A+"blip").AddAfterSelf(crop);}
             crop.SetAttributeValue("l",(int)Math.Round(((pw-width)/2-ox)/pw*100000));

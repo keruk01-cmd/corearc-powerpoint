@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -16,7 +16,7 @@ namespace Byx.PowerPointTools
         internal static IList<RelatedImage> SameImage(string deck,IEnumerable<ShapeEntry> entries,ShapeEntry anchor,string replacement,bool includeAnchor) {
             var result=new List<RelatedImage>();if(anchor==null)return result;
             string original=ImageSource.Resolve(deck,anchor.Source);
-            foreach(var entry in entries.Where(x=>x.Picture && (includeAnchor || x.Key!=anchor.Key))) {
+            foreach(var entry in entries.Where(x=>x.Picture && !x.ExternalEdit && (includeAnchor || x.Key!=anchor.Key))) {
                 string source=ImageSource.Resolve(deck,entry.Source);
                 bool sameSource=original!=null && source!=null && string.Equals(Path.GetFullPath(original),Path.GetFullPath(source),StringComparison.OrdinalIgnoreCase);
                 string anchorHash=anchor.ContentHash??anchor.Hash,entryHash=entry.ContentHash??entry.Hash;
@@ -31,7 +31,7 @@ namespace Byx.PowerPointTools
             string original=ImageSource.Resolve(deck,anchor.Source);
             if(string.IsNullOrEmpty(original))return result;
             string oldFolder=Path.GetDirectoryName(Path.GetFullPath(original)),newFolder=Path.GetDirectoryName(Path.GetFullPath(replacement));
-            foreach(var entry in entries.Where(x=>x.Picture && x.Source!=null && (includeAnchor || x.Key!=anchor.Key))) {
+            foreach(var entry in entries.Where(x=>x.Picture && !x.ExternalEdit && x.Source!=null && (includeAnchor || x.Key!=anchor.Key))) {
                 string oldFile;
                 try{oldFile=ImageSource.Resolve(deck,entry.Source);}catch{continue;}
                 if(oldFile==null || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(oldFile)),oldFolder,StringComparison.OrdinalIgnoreCase))continue;
@@ -58,40 +58,24 @@ namespace Byx.PowerPointTools
         internal string RelatedImageReport="아직 같은 폴더 갱신·복구 작업을 진행하지 않았습니다.";
         private IList<ShapeEntry> ImageIdentityEntries() {
             var entries=LiveEntries(true);
-            if(!entries.Any(x=>x.Picture))return entries;
-            // Managed pictures already carry the SHA-256 of their embedded source.
-            if(entries.Where(x=>x.Picture).All(x=>!string.IsNullOrEmpty(x.Hash)))return entries;
-            string snapshot=Path.Combine(Path.GetTempPath(),"corearc-identities-"+Guid.NewGuid().ToString("N")+".pptx");
-            bool temporary=true;
-            try {
-                dynamic doc=Window().Presentation;
-                string saved=Deck((object)Window());
-                Dictionary<string,string> map=null;
-                if((int)doc.Saved!=0 && saved!=null && File.Exists(saved)){snapshot=saved;temporary=false;}
-                else {
-                    var ranges=new List<object>();var slides=new List<int>();
-                    foreach(var pictures in entries.Where(x=>x.Picture).GroupBy(x=>x.SlideId)) {
-                        dynamic slide=doc.Slides.FindBySlideID(pictures.Key);var names=new List<object>();
-                        for(int i=1;i<=(int)slide.Shapes.Count;i++) {
-                            dynamic shape=slide.Shapes.Item(i);int id=(int)shape.Id;
-                            if(pictures.Any(x=>x.ShapeId==id || ((int)shape.Type==6 && ContainsShapeId((object)shape,x.ShapeId))))names.Add(i);
-                        }
-                        ranges.Add((object)slide.Shapes.Range(names.ToArray()));slides.Add(pictures.Key);
-                    }
-                    map=SnapshotShapeSets(ranges,slides,snapshot);
-                }
-                using(var package=new PresentationPackage(snapshot,false))
-                using(var sha=System.Security.Cryptography.SHA256.Create())
-                    foreach(var entry in entries.Where(x=>x.Picture)) {
-                        string extension;var bytes=package.ImageBytes(map==null?entry.Key:map[entry.Key],out extension);
-                        entry.ContentHash=bytes==null?"":BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");
-                    }
-            }finally{if(temporary)TryDelete(snapshot);}
+            var editable=entries.Where(x=>x.Picture && x.EditablePicture && !x.Locked).ToList();
+            ReadCurrentContentHashes(editable);
+            foreach(var entry in editable)ProtectExternalPicture(entry,entry.ContentHash,(object)LiveShape(entry.Key));
             return entries;
         }
         internal void ConnectWithRelated(string key,string file,bool relative) {
             string deck=RequireDeck(true);if(deck==null)return;
-            var entries=ImageIdentityEntries();var anchor=entries.FirstOrDefault(x=>x.Key==key);
+            IList<ShapeEntry> entries;
+            try{entries=ImageIdentityEntries();}
+            catch(InvalidOperationException error) {
+                // An unreadable picture cannot authorize a related-image update,
+                // but must not prevent the user's explicit single-picture repair.
+                Log(error);
+                using(BeginImageUndo())Connect(key,file,relative);
+                RelatedImageReport="선택한 그림만 교체했습니다. 현재 그림 확인 실패로 관련 이미지 반영은 생략했습니다.";
+                Say(RelatedImageReport);return;
+            }
+            var anchor=entries.FirstOrDefault(x=>x.Key==key);
             var plan=ImageFolderPlan.SameImage(deck,entries,anchor,file,false);
             using(BeginImageUndo()) {
                 Connect(key,file,relative);
@@ -113,12 +97,14 @@ namespace Byx.PowerPointTools
             using(BeginImageUndo())ApplyFolderPlanCore(plan,caption,defaultRelative);
         }
         private void ApplyFolderPlanCore(IList<RelatedImage> plan,string caption,bool defaultRelative) {
+            var safe=SafeRefreshEntries(plan.Select(x=>x.Entry).ToList()).ToDictionary(x=>x.Key);
+            foreach(var item in plan){ShapeEntry current;if(safe.TryGetValue(CurrentImageKey(item.Entry.Key),out current))item.Entry=current;else item.Entry.ExternalEdit=true;}
             bool wasBusy=Busy;Busy=true;int changed=0,relinked=0,unchanged=0,missing=0,skipped=0,failed=0,done=0;
             var report=new StringBuilder();report.AppendLine(caption);report.AppendLine("일반 교체는 같은 원본 경로 또는 동일 이미지 데이터만 대상으로 합니다. 폴더 복구는 동일 파일명으로 연결합니다.");
             try {
                 foreach(var group in plan.GroupBy(x=>x.NewFile,StringComparer.OrdinalIgnoreCase)) {
                     string file=group.Key;
-                    var eligible=group.Where(x=>x.Entry.EditablePicture && !x.Entry.Locked && !x.Entry.Filtered).ToList();
+                    var eligible=group.Where(x=>x.Entry.EditablePicture && !x.Entry.Locked && !x.Entry.Filtered && !x.Entry.ExternalEdit).ToList();
                     skipped+=group.Count()-eligible.Count;
                     foreach(var item in group.Except(eligible))report.AppendLine("보류 · "+item.Entry.Name+" · 잠금/필터/편집 제한");
                     if(eligible.Count>0)try {

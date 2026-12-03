@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,8 +8,8 @@ using System.Windows.Forms;
 using System.Text;
 
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("0.4.10.0")]
-[assembly: AssemblyInformationalVersion("0.4.10")]
+[assembly: AssemblyVersion("0.4.13.0")]
+[assembly: AssemblyInformationalVersion("0.4.13")]
 
 namespace Byx.PowerPointTools
 {
@@ -100,6 +100,7 @@ namespace Byx.PowerPointTools
         private KeyboardHook keyboard;
         private bool showing;
         private DateTime lastMaintenance;
+        private DateTime lastBlockList;
         private DateTime lastBlockCheck;
         private int ticks;
         private bool backgroundQueued, creatingPane;
@@ -274,11 +275,14 @@ namespace Byx.PowerPointTools
                 }
                 var host = ActivePane(false);
                 if (host == null) return;
+                if(host.Control.Visible && (DateTime.UtcNow-lastBlockList).TotalMilliseconds>=600) {
+                    lastBlockList=DateTime.UtcNow;host.Control.RefreshBlocks();
+                }
                 if(session.ObserveSlideCount())host.Control.RefreshState(false);
                 if(!host.Control.Visible && !session.Auto)return;
                 if(KeyboardHook.IdleMilliseconds()<1200 || (DateTime.UtcNow-lastMaintenance).TotalSeconds<2)return;
                 lastMaintenance=DateTime.UtcNow;
-                  try { if(host.Control.ImagesVisible || session.Auto)session.CheckSourceChanges(host.Control.CurrentEntries);host.Control.RefreshState(false); host.Control.RefreshBlocks(); host.Control.SyncSelection(); }
+                  try { if(host.Control.ImagesVisible || session.Auto)session.CheckSourceChanges(host.Control.CurrentEntries);host.Control.RefreshState(false); host.Control.SyncSelection(); }
                 catch (Exception error) { session.Say(error.Message); return; }
                 if (session.Auto && KeyboardHook.IdleMilliseconds() >= 4000 && session.IsNormalEditing()
                     && KeyboardHook.IsPowerPointForeground())

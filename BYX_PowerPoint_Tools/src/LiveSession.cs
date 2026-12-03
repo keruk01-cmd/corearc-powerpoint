@@ -44,7 +44,7 @@ namespace Byx.PowerPointTools
             return shape;
         }
 
-        public IList<ShapeEntry> LiveEntries(bool force, bool reportProgress = false)
+        public IList<ShapeEntry> LiveEntries(bool force, bool reportProgress = false, bool inspectSaved = true)
         {
             dynamic window = Window();
             if (window == null) return new List<ShapeEntry>();
@@ -65,6 +65,7 @@ namespace Byx.PowerPointTools
                 foreach (var entry in SnapshotEntries((object)window.Presentation))
                     if (blockedSlides.Contains(entry.SlideId) && (entry.Locked || entry.Picture) && known.Add(entry.Key)) result.Add(entry);
             }
+            if(inspectSaved)InspectSavedPictures((object)window.Presentation,result);
             liveCache = result; liveDeck = path; liveSlideCount=(int)slides.Count; liveScan = DateTime.UtcNow;
             return result;
         }
@@ -91,6 +92,7 @@ namespace Byx.PowerPointTools
                         Source = string.IsNullOrEmpty(source) ? null : source,
                         Hash = picture ? ReadTag((object)shape, ImageSource.HashTag) : null });
                     result[result.Count - 1].Filtered = !string.IsNullOrEmpty(ReadTag((object)shape, FilterOriginal));
+                    result[result.Count - 1].ExternalEdit = !string.IsNullOrEmpty(ReadTag((object)shape, ExternalEditTag));
                     result[result.Count - 1].PackageLocked = !string.IsNullOrEmpty(ReadTag((object)shape, ImageSource.LockTag));
                 }
                 if (type == 6 && !ScanShapes((object)shape.GroupItems, slideId, number, false, result,parentLocked || locked)) complete = false;
@@ -202,6 +204,9 @@ namespace Byx.PowerPointTools
             dynamic slide = Window().Presentation.Slides.FindBySlideID(entry.SlideId);
             if (HasAnimation((object)slide, (int)old.Id))
                 throw new InvalidOperationException("애니메이션 또는 트리거가 연결된 그림은 보호를 위해 교체하지 않습니다.");
+            try{dynamic available=old.PictureFormat.Crop;float testWidth=available.PictureWidth,testHeight=available.PictureHeight;}
+            catch(ArgumentException){return ReplaceDamagedPicture(key,asset,reference,entry,replacementName,select);}
+            catch(COMException){return ReplaceDamagedPicture(key,asset,reference,entry,replacementName,select);}
             string snapshot = Path.Combine(Path.GetTempPath(), "ppttools_" + Guid.NewGuid().ToString("N") + "." + asset.Extension);
             dynamic replacement = null;
             bool committed = false;
@@ -217,11 +222,9 @@ namespace Byx.PowerPointTools
                 // establish a stretched picture transform before Office copies its crop/style.
                 replacement = slide.Shapes.AddPicture(snapshot, 0, -1, left, top, -1, -1);
                 if (!preserveFilter) {
-                    // Use Office's intrinsic ratio (including image orientation/DPI), not
-                    // the old cropped frame ratio. Keep crop zoom and normalized center.
-                    dynamic natural = replacement.PictureFormat.Crop;
-                    double ratio = (double)natural.PictureWidth / (double)natural.PictureHeight;
-                    var fit = PicturePlacement.Fill(width, height, pw, ph, ox, oy, ratio);
+                    // DPI can differ on the two axes. Office's inserted physical size
+                    // then distorts pixels; preserve the oriented pixel aspect instead.
+                    var fit = PicturePlacement.Fill(width, height, pw, ph, ox, oy, asset.AspectRatio);
                     pw = fit.Width; ph = fit.Height; ox = fit.OffsetX; oy = fit.OffsetY;
                 }
                 old.PickUp(); replacement.Apply();
@@ -260,11 +263,14 @@ namespace Byx.PowerPointTools
                 }
                 replacement.Tags.Add(ImageSource.SourceTag, reference);
                 replacement.Tags.Add(ImageSource.HashTag, asset.Hash);
+                EstablishPictureBaseline((object)replacement,asset.Hash);
                 replacement.Tags.Delete("PPTTOOLS_NO_EXPORT");
                 if (!preserveFilter) {
                     replacement.Tags.Delete(FilterOriginal); replacement.Tags.Delete(FilterSource); replacement.Tags.Delete(FilterNoExport); replacement.Tags.Delete(FilterSettings);
+                    replacement.Tags.Delete(FilterEmbedded);
                 }
                 while ((int)replacement.ZOrderPosition > z + 1) replacement.ZOrder(3);
+                VerifyReplacementContent(entry.SlideId+":"+(int)replacement.Id,asset);
                 old.Delete(); committed = true;
                 if (select) replacement.Select(-1);
                 string nextKey=entry.SlideId + ":" + (int)replacement.Id;imageKeyAliases[key]=nextKey;return nextKey;
@@ -326,7 +332,7 @@ namespace Byx.PowerPointTools
 
         public void ExportSavedPictures(object presentation)
         {
-            if (!ExportOnSave || exporting || Busy) return;
+            if (exporting || Busy) return;
             dynamic doc = presentation;
             string path = (string)doc.FullName;
             if (!IsPptx(path) || !File.Exists(path) || Convert.ToBoolean(doc.ReadOnly)) return;
@@ -342,30 +348,37 @@ namespace Byx.PowerPointTools
                         dynamic slide = doc.Slides.FindBySlideID(entry.SlideId);
                         dynamic shape = FindShape((object)slide.Shapes, entry.ShapeId);
                         if (shape == null || ((int)shape.Type != 13 && (int)shape.Type != 11)) continue;
-                        if (ReadTag((object)shape, "PPTTOOLS_NO_EXPORT") == "1") continue;
-                        string existingSource = ReadTag((object)shape, ImageSource.SourceTag);
-                        string existing = ImageSource.Resolve(path, existingSource);
-                        // Keep an existing project-side source: it may have been edited externally.
-                        if (existing != null && File.Exists(existing) && existing.StartsWith(folder + Path.DirectorySeparatorChar,
-                            StringComparison.OrdinalIgnoreCase) && ImageSource.Decode(existingSource).StartsWith("R|")) continue;
                         string ext;
                         byte[] bytes = package.ImageBytes(entry.Key, out ext);
+                        entry.Filtered=!string.IsNullOrEmpty(ReadTag((object)shape,FilterOriginal));
+                        entry.Source=ReadTag((object)shape,ImageSource.SourceTag);if(string.IsNullOrEmpty(entry.Source))entry.Source=null;
+                        entry.Hash=ReadTag((object)shape,ImageSource.HashTag);
+                        bool alreadyProtected=!string.IsNullOrEmpty(ReadTag((object)shape,ExternalEditTag));
+                        if(!ProtectExternalPicture(entry,ContentDigest(bytes),(object)shape)){if(!alreadyProtected)changed++;continue;}
+                        if(EmbedLegacyFilterOriginal((object)doc,(object)shape,path))changed++;
+                        if(!ExportOnSave)continue;
+                        if (ReadTag((object)shape, "PPTTOOLS_NO_EXPORT") == "1") continue;
+                        string existingSource = ReadTag((object)shape, ImageSource.SourceTag);
+                        // Saving must never reinterpret a user's link, including missing paths and Save As.
+                        if(!string.IsNullOrEmpty(existingSource))continue;
                         if (bytes == null || (ext != ".png" && ext != ".jpg" && ext != ".jpeg")) continue;
                         string hash;
                         using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
                         Directory.CreateDirectory(folder);
                         string file = Path.Combine(folder, SymbolLibrary.SafeName(entry.Name) + "_" + hash.Substring(0, 12) + ext);
+                        if(File.Exists(file) && ContentDigest(File.ReadAllBytes(file))!=hash)file=Path.Combine(folder,SymbolLibrary.SafeName(entry.Name)+"_"+hash+"_"+Guid.NewGuid().ToString("N")+ext);
                         if (!File.Exists(file)) File.WriteAllBytes(file, bytes);
                         string reference = ImageSource.Encode(path, file, true);
                         if (existingSource != reference || ReadTag((object)shape, ImageSource.HashTag) != hash)
                         {
                             shape.Tags.Add(ImageSource.SourceTag, reference);
                             shape.Tags.Add(ImageSource.HashTag, hash);
+                            EstablishPictureBaseline((object)shape,hash);
                             changed++;
                         }
                     }
                 }
-                if (changed > 0) { doc.Save(); InvalidateLive(); Say(changed + "개 원본을 PPT 옆 이미지 폴더에 저장하고 상대경로로 연결했습니다."); }
+                if (changed > 0) { doc.Save(); InvalidateLive(); Say("현재 PPT 그림을 보존하고 이미지 연결·필터 원본 보관 정보를 저장했습니다."); }
             }
             catch (Exception error) { Log(error); Say("PPT 저장 완료 · 이미지 내보내기 확인 필요: " + error.Message); }
             finally { exporting = false; }

@@ -73,9 +73,9 @@ internal static class LiveCheck
             Assert(session.SelectedPictureKeys().Contains(changed.Key),"selection identity after replacement");
             using(var thumb=session.Thumbnail(changed)) thumb.Save(Path.Combine(output,"thumbnail.png"));
             doc.Save(); session.ExportSavedPictures((object)doc);
-            Assert(Directory.GetFiles(Path.Combine(output,"live_images")).Length==2,"save extracts two embedded pictures");
+            Assert(Directory.GetFiles(Path.Combine(output,"live_images")).Length==1,"save extracts unmanaged picture without rebasing explicitly linked picture");
             var path=ImageSource.Resolve(Path.Combine(output,"live.pptx"),session.LiveEntries(true).First(x=>x.Picture).Source);
-            Assert(File.Exists(path) && path.StartsWith(Path.Combine(output,"live_images")),"relative source resolves beside deck");
+            Assert(File.Exists(path) && string.Equals(path,Path.Combine(root,"checks","Replacement.png"),StringComparison.OrdinalIgnoreCase),"explicit original path survives save");
             using(var package=new PresentationPackage(Path.Combine(output,"live.pptx"),false))
                 Assert(package.Items.Where(x=>x.Picture).All(x=>ImageSource.Decode(x.Source).StartsWith("R|")),"relative tags persisted");
             var library=new SymbolLibrary(Path.Combine(output,"library"));
@@ -345,7 +345,7 @@ internal static class LiveCheck
             Assert(session.CurrentSlideId()==activeSlide,"related updates restore active slide");
             Console.WriteLine("ALL LIVE CHECKS PASSED");
         }
-        catch(Exception error) { Console.WriteLine("FAIL: " + error.Message); Environment.ExitCode = 1; }
+        catch(Exception error) { Console.WriteLine("FAIL: " + error); Environment.ExitCode = 1; }
         finally
         {
             try

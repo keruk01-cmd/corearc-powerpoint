@@ -29,11 +29,20 @@ internal static class BlockCheck {
             label.TextFrame.TextRange.Text="initial";
             first.Shapes.Range(new object[]{(string)box.Name,(string)label.Name}).Select(-1);
             var session=new PowerPointSession((object)app);string source=session.CreateBlock("Shared label");
+            Check(session.BlockAuto,"new blocks synchronize by default using this session's baseline");
             Check(session.ReadBlocks().Count==1 && (int)session.LiveShape(source).Type==6,"block creation produces one native group");
+            session.BlockAuto=true;
             var hash=typeof(PowerPointSession).GetMethod("BlockHash",BindingFlags.Instance|BindingFlags.NonPublic);
             Check((string)hash.Invoke(session,new object[]{source})==(string)hash.Invoke(session,new object[]{source}),"unchanged block render fingerprint is stable");
             dynamic copy=session.LiveShape(source).Duplicate().Item(1);copy.Left=300;copy.Top=180;
             string duplicate=(int)first.SlideID+":"+(int)copy.Id;
+            Check(session.ReadBlocks(false).Count==2,"native duplication appears immediately in active-slide block list");
+            Clipboard.SetText("block-regression-clipboard");
+            session.LiveShape(source).GroupItems.Item(2).TextFrame.TextRange.Text="first edit";
+            session.LiveShape(source).Select(-1);session.ObserveBlockSelection();
+            for(int tick=0;tick<3;tick++){Application.DoEvents();session.CheckBlocksAutomatically();}
+            Console.WriteLine("First automatic status="+session.Notice+" selection="+session.SelectedBlockKey()+" textSelection="+session.HasTextSelection());
+            Check(session.ReadBlocks().All(x=>TextOf((object)session.LiveShape(x.Key))=="first edit"),"native duplicate syncs without first forcing a manual synchronization");
             session.SynchronizeBlock(source,true);
             doc.Windows.Item(1).View.GotoSlide(2);Clipboard.SetText("block-regression-clipboard");
             Check(ClipboardRestored(),"clipboard fixture is ready before insertion");
@@ -68,7 +77,13 @@ internal static class BlockCheck {
             Check(session.ReadBlocks().Count==2 && (int)session.LiveShape(target.Key).Type==6,"detach leaves an ordinary editable group");
             string file=Path.Combine(args[1],"blocks.pptx");doc.SaveAs(file,24);doc.Close();Marshal.ReleaseComObject((object)doc);doc=null;
             doc=app.Presentations.Open(file,0,0,-1);
+            doc.Slides.Item(1).Shapes.Item("Shared label").GroupItems.Item(2).TextFrame.TextRange.Text="collaborator content";
             Check(session.ReadBlocks().Count==2 && (int)doc.Slides.Item(2).Shapes.Item(1).Type==6,"saved blocks reopen as native groups with add-in disabled");
+            doc.Windows.Item(1).View.GotoSlide(1);
+            var returned=session.ReadBlocks().First();
+            session.LiveShape(returned.Key).Select(-1);session.ObserveBlockSelection();
+            session.CheckBlocksAutomatically();
+            Check(session.ReadBlocks().Any(x=>TextOf((object)session.LiveShape(x.Key))=="source edit"),"first selection after reopening does not propagate pre-existing collaborator edits");
             doc.Windows.Item(1).View.GotoSlide(1);dynamic table=doc.Slides.Item(1).Shapes.AddTable(2,2,30,30,240,90);
             table.Table.Cell(1,1).Shape.TextFrame.TextRange.Text="table source";table.Select(-1);
             string tableKey=session.CreateBlock("Editable table");

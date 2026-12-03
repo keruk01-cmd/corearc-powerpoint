@@ -90,7 +90,7 @@ try {
     $verify = Join-Path $temp 'Verify.exe'
     $check = Join-Path $PSScriptRoot 'checks\PackageCheck.cs'
     $package = Join-Path $PSScriptRoot 'src\PresentationPackage.cs'
-    & $compiler /nologo /codepage:65001 /langversion:5 /target:exe "/out:$verify" @referenceArgs $check $package
+    & $compiler /nologo /codepage:65001 /langversion:5 /target:exe "/out:$verify" @referenceArgs $check $package (Join-Path $PSScriptRoot 'src\PicturePlacement.cs')
     if ($LASTEXITCODE -ne 0) { throw 'The verification program could not be compiled.' }
     & $verify (Join-Path $PSScriptRoot 'checks') $temp
     if ($LASTEXITCODE -ne 0) { throw 'The embedded-image and lock verification did not pass.' }
