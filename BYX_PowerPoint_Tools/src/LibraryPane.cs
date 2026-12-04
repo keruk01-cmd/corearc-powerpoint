@@ -11,6 +11,7 @@ namespace Byx.PowerPointTools
     {
         private readonly ComboBox symbolCategory = new ComboBox();
         private readonly ComboBox symbolStyle = new ComboBox();
+        private string SelectedIconStyle {get{return new[]{"tabler","lucide","rounded","outlined"}[Math.Max(0,Math.Min(3,symbolStyle.SelectedIndex))];}}
         private readonly TextBox symbolSearch = new TextBox();
         private readonly ImageList symbolThumbs = new ImageList { ImageSize = new Size(64, 64), ColorDepth = ColorDepth.Depth32Bit };
         private readonly ImageList templateThumbs = new ImageList { ImageSize = new Size(128, 72), ColorDepth = ColorDepth.Depth32Bit };

@@ -1,0 +1,6 @@
+Tabler: @tabler/icons 3.55.0
+https://github.com/tabler/tabler-icons
+
+Lucide: lucide-static 1.85.0
+https://github.com/lucide-icons/lucide
+Original SVGs retained under .sources. PNG derivatives use 1.5px neutral strokes on a 24px grid, rendered at 512px. Lucide license includes the Feather-derived MIT notices.

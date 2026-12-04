@@ -1,4 +1,4 @@
-﻿param([string] $Version = '0.4.13')
+﻿param([string] $Version = '0.4.16')
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path $PSScriptRoot -Parent
 $source = Join-Path $workspace 'BYX_PowerPoint_Tools'

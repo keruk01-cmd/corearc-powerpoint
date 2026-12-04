@@ -24,11 +24,11 @@ namespace Byx.PowerPointTools
             page.Controls.Add(Buttons(Button("선택으로 블록 만들기",CreateSelectedBlock,true),Button("연결 복사 삽입",InsertSelectedBlock,false)),0,1);
             blockAutomatic.CheckedChanged+=delegate{if(session!=null)session.BlockAuto=blockAutomatic.Checked;};
             page.Controls.Add(blockAutomatic,0,2);page.Controls.Add(blocks,0,3);
-            page.Controls.Add(Buttons(Button("이 블록으로 모두 반영",SyncSelectedBlock,true),Button("목록 새로고침",RefreshBlocksNow,false),MoreButton(new[]{"슬라이드로 이동","이름 변경…","블록 해제"},new Action[]{NavigateBlock,RenameSelectedBlock,DetachSelectedBlock})),0,4);
-            page.Controls.Add(LabelOf("그룹·표·차트를 편집한 뒤 바깥을 클릭하세요.\n블록 해제 시 원래 개체 형식으로 남습니다."),0,5);
+            page.Controls.Add(Buttons(Button("목록 새로고침",RefreshBlocksNow,false),MoreButton(new[]{"슬라이드로 이동","이 블록 기준으로 충돌 해결","이름 변경…","블록 해제"},new Action[]{NavigateBlock,SyncSelectedBlock,RenameSelectedBlock,DetachSelectedBlock})),0,4);
+            page.Controls.Add(LabelOf("편집 후 자동 반영 · 복사본별 위치·배율·회전 유지\n서로 다른 수정이 겹친 경우만 기준 블록을 선택하세요."),0,5);
             var menu=new ContextMenuStrip();blocks.ContextMenuStrip=menu;
             Action<string,Action> add=(name,action)=>menu.Items.Add(name,null,delegate{Run(action);});
-            add("슬라이드로 이동",NavigateBlock);add("연결 복사 삽입",InsertSelectedBlock);add("이 블록으로 모두 반영",SyncSelectedBlock);add("이름 변경…",RenameSelectedBlock);add("블록 해제",DetachSelectedBlock);
+            add("슬라이드로 이동",NavigateBlock);add("연결 복사 삽입",InsertSelectedBlock);add("이 블록 기준으로 충돌 해결",SyncSelectedBlock);add("이름 변경…",RenameSelectedBlock);add("블록 해제",DetachSelectedBlock);
             blocks.MouseDown+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Right){var row=blocks.GetItemAt(e.X,e.Y);blocks.SelectedItems.Clear();if(row!=null)row.Selected=true;}};
             menu.Opening+=delegate(object sender,System.ComponentModel.CancelEventArgs e){e.Cancel=session==null || session.Busy || blocks.SelectedItems.Count!=1;};
             return page;

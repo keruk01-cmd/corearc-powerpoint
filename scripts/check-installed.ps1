@@ -1,4 +1,4 @@
-﻿param([string] $ExpectedVersion = '0.4.13.0')
+﻿param([string] $ExpectedVersion = '0.4.16.0')
 $ErrorActionPreference='Stop'
 if(Get-Process POWERPNT -ErrorAction SilentlyContinue){throw 'PowerPoint is already running; leave user documents untouched.'}
 $binary=Join-Path $env:LOCALAPPDATA 'BYX\PowerPointTools\addin\BYX.PowerPointTools.dll'

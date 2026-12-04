@@ -29,7 +29,7 @@ namespace Byx.PowerPointTools
         private void EnsureBlockWindow() {
             dynamic window=Window();object identity=window==null?null:(object)window.Presentation;
             if(object.Equals(identity,blockDocument))return;
-            blockDocument=identity;watchedBlock=null;blockPending.Clear();blockNotices.Clear();blockPaused.Clear();blockSessionHashes.Clear();BlockAuto=true;
+            blockDocument=identity;watchedBlock=null;blockPending.Clear();blockNotices.Clear();blockPaused.Clear();blockSessionHashes.Clear();blockPlacements.Clear();BlockAuto=true;
             blockListCache.Clear();blockListScan=DateTime.MinValue;
         }
         internal IList<BlockEntry> ReadBlocks(bool force=true) {
@@ -56,7 +56,7 @@ namespace Byx.PowerPointTools
             foreach(var entry in result)if(!blockSessionHashes.ContainsKey(entry.Key)) {
                 // Native duplicate/paste can render differently at its new placement.
                 // Observe each instance in this session; never replay persisted hashes.
-                try{blockSessionHashes[entry.Key]=BlockHash(entry.Key);}catch(Exception error){Log(error);}
+                try{ObserveBlockPlacement(entry.Key,false);blockSessionHashes[entry.Key]=BlockHash(entry.Key);}catch(Exception error){Log(error);}
             }
             return blockListCache.OrderBy(x=>x.SlideNumber).ToList();
         }
@@ -89,6 +89,9 @@ namespace Byx.PowerPointTools
         }
         internal void ObserveBlockSelection() {
             if(!IsNormalEditing())return;EnsureBlockWindow();
+            // Establish all siblings before the first edit, even with another pane
+            // tab selected. Do not require opening the block list first.
+            ReadBlocks(false);
             string next=SelectedBlockKey();
             // Adopt current pixels on first selection in this open document. Persisted
             // hashes alone must never replay edits made in another user's session.
@@ -132,12 +135,14 @@ namespace Byx.PowerPointTools
             string hash=BlockHash(key);
             group.Tags.Add(BlockIdTag,Guid.NewGuid().ToString("N"));group.Tags.Add(BlockNameTag,title);group.Tags.Add(BlockHashTag,hash);
             blockSessionHashes[key]=hash;
+            StoreBlockPlacement(key,BlockPlacement.Read((object)group,null));
             group.Name=title;group.Select(-1);watchedBlock=key;InvalidateLive();Say("블록을 만들었습니다. 복사한 블록도 함께 수정됩니다.");return key;
         }
         internal void DetachBlock(string key) {
             dynamic shape=LiveShape(key);
             if(ContainsLock((object)shape))throw new InvalidOperationException("잠금을 먼저 해제하세요.");
             shape.Tags.Delete(BlockIdTag);shape.Tags.Delete(BlockNameTag);shape.Tags.Delete(BlockHashTag);
+            shape.Tags.Delete(BlockPlacementTag);blockPlacements.Remove(key);blockSessionHashes.Remove(key);
             if(watchedBlock==key)watchedBlock=null;
             InvalidateLive();Say("블록 연결을 해제했습니다. 원래 개체 형식으로 남습니다.");
         }
@@ -174,6 +179,9 @@ namespace Byx.PowerPointTools
         }
         private object CopyBlock(BlockEntry source,object targetSlide) {
             dynamic slide=Window().Presentation.Slides.FindBySlideID(source.SlideId);
+            // Native duplication within a slide does not touch the clipboard.
+            // In particular, a user's preceding Ctrl+C must not prevent sync.
+            if((int)((dynamic)targetSlide).SlideID==source.SlideId)return (object)LiveShape(source.Key).Duplicate().Item(1);
             // Resolve collection index: different block copies may have the same name.
             int index=0;for(int i=1;i<=(int)slide.Shapes.Count;i++)if((int)slide.Shapes.Item(i).Id==source.ShapeId){index=i;break;}
             if(index==0)throw new InvalidOperationException("기준 블록이 삭제되었습니다.");
@@ -184,11 +192,11 @@ namespace Byx.PowerPointTools
         }
         internal void InsertBlockCopy(string key) {
             var source=ReadBlocks().First(x=>x.Key==key);dynamic slide=CurrentSlide(),copy=null;
-            using(var clipboard=new ClipboardSnapshot()) {
+            using(var clipboard=(int)slide.SlideID==source.SlideId?null:new ClipboardSnapshot()) {
                 copy=CopyBlock(source,(object)slide);
                 copy.Left=((float)Window().Presentation.PageSetup.SlideWidth-(float)copy.Width)/2;
                 copy.Top=((float)Window().Presentation.PageSetup.SlideHeight-(float)copy.Height)/2;
-                string next=(int)slide.SlideID+":"+(int)copy.Id;string hash=BlockHash(next);copy.Tags.Add(BlockHashTag,hash);blockSessionHashes[next]=hash;copy.Select(-1);watchedBlock=next;
+                string next=(int)slide.SlideID+":"+(int)copy.Id;string hash=BlockHash(next);copy.Tags.Add(BlockHashTag,hash);blockSessionHashes[next]=hash;ObserveBlockPlacement(next,false);copy.Select(-1);watchedBlock=next;
             }
             InvalidateLive();Say("연결된 블록을 현재 슬라이드에 넣었습니다.");
         }
@@ -217,53 +225,71 @@ namespace Byx.PowerPointTools
         private void SynchronizeBlockCore(string key,bool force,Dictionary<string,string> replacements) {
             var entries=ReadBlocks();var source=entries.FirstOrDefault(x=>x.Key==key);if(source==null)return;
             dynamic original=LiveShape(key);
+            var sourcePlacement=ObserveBlockPlacement(key,false);
             RequireBlockSafe((object)original,(object)Window().Presentation.Slides.FindBySlideID(source.SlideId));
             string hash=BlockHash(key);
             var targets=entries.Where(x=>x.Id==source.Id && x.Key!=key).ToList();
             foreach(var entry in targets) {
                 dynamic target=LiveShape(entry.Key),slide=Window().Presentation.Slides.FindBySlideID(entry.SlideId);
                 RequireBlockSafe((object)target,(object)slide);
+                ObserveBlockPlacement(entry.Key,true);
                 string targetBaseline;
                 if(!blockSessionHashes.TryGetValue(entry.Key,out targetBaseline))targetBaseline=entry.Hash;
-                if(!force && targetBaseline!=BlockHash(entry.Key))throw new InvalidOperationException("서로 다른 수정 감지 · 기준 블록을 골라 모두 반영하세요.");
+                if(!force && targetBaseline!=BlockHash(entry.Key)) {
+                    blockPlacements[entry.Key].ContentDirty=true;
+                    throw new InvalidOperationException("서로 다른 수정 감지 · 기준 블록을 골라 모두 반영하세요.");
+                }
             }
             int changed=0;
-            if(targets.Count>0)using(var clipboard=new ClipboardSnapshot()) {
+            if(targets.Count>0)using(var clipboard=targets.Any(x=>x.SlideId!=source.SlideId)?new ClipboardSnapshot():null) {
                 foreach(var entry in targets) {
                     dynamic target=LiveShape(entry.Key),slide=Window().Presentation.Slides.FindBySlideID(entry.SlideId),copy=null;
                     bool committed=false;
                     try {
                         copy=CopyBlock(source,(object)slide);
-                        copy.LockAspectRatio=0;copy.Width=target.Width;copy.Height=target.Height;
-                        if((int)copy.HorizontalFlip!=(int)target.HorizontalFlip)copy.Flip(0);
-                        if((int)copy.VerticalFlip!=(int)target.VerticalFlip)copy.Flip(1);
-                        if(Math.Abs((float)copy.Rotation-(float)target.Rotation)>.01)copy.Rotation=target.Rotation;
-                        copy.Left=target.Left;copy.Top=target.Top;copy.LockAspectRatio=target.LockAspectRatio;
+                        var targetPlacement=blockPlacements[entry.Key];
+                        targetPlacement.Apply((object)copy,sourcePlacement);copy.LockAspectRatio=target.LockAspectRatio;
                         copy.Name=target.Name;copy.AlternativeText=target.AlternativeText;
                         for(int t=1;t<=(int)target.Tags.Count;t++)copy.Tags.Add((string)target.Tags.Name(t),(string)target.Tags.Value(t));
                         while((int)copy.ZOrderPosition>(int)target.ZOrderPosition+1)copy.ZOrder(3);
                         string nextKey=entry.SlideId+":"+(int)copy.Id,nextHash=BlockHash(nextKey);
+                        StoreBlockPlacement(nextKey,targetPlacement);
                         copy.Tags.Add(BlockHashTag,nextHash);
                         target.Delete();committed=true;replacements[entry.Key]=entry.SlideId+":"+(int)copy.Id;changed++;
                         blockSessionHashes.Remove(entry.Key);blockSessionHashes[nextKey]=nextHash;
+                        blockPlacements.Remove(entry.Key);
                     }finally{if(copy!=null && !committed)copy.Delete();}
                 }
             }
             original.Tags.Add(BlockHashTag,hash);blockSessionHashes[key]=hash;blockNotices.Remove(source.Id);blockPaused.Remove(key);
+            StoreBlockPlacement(key,sourcePlacement);
             if(changed>0)InvalidateLive();Say(changed+"개 연결 블록에 반영했습니다.");
         }
         internal void CheckBlocksAutomatically() {
             if(Busy || DialogOpen || !IsNormalEditing() || HasTextSelection())return;
             EnsureBlockWindow();if(!BlockAuto)return;
-            string key=blockPending.Count>0?blockPending.Dequeue():watchedBlock;if(key==null)return;
+            ObserveBlockSelection();
+            // Selection events may be coalesced while editing group members or
+            // clearing the selection. A watch on one selected root is not a
+            // change detector: also inspect the visible instances themselves.
+            var candidates=new List<string>();
+            while(blockPending.Count>0)candidates.Add(blockPending.Dequeue());
+            if(watchedBlock!=null)candidates.Add(watchedBlock);
+            candidates.AddRange(blockListCache.Where(x=>x.SlideId==CurrentSlideId()).Select(x=>x.Key));
+            foreach(string key in candidates.Distinct().ToArray())
+                if(blockSessionHashes.ContainsKey(key))CheckBlockAutomatically(key);
+        }
+        private void CheckBlockAutomatically(string key) {
             string id=null;
             try {
                 dynamic shape=LiveShape(key);id=ReadTag((object)shape,BlockIdTag);
                 if(string.IsNullOrEmpty(id)){if(watchedBlock==key)watchedBlock=null;return;}
                 string baseline;
+                ObserveBlockPlacement(key,true);
                 if(!blockSessionHashes.TryGetValue(key,out baseline)){blockSessionHashes[key]=BlockHash(key);return;}
                 string hash=BlockHash(key),paused;
                 if(hash==baseline || (blockPaused.TryGetValue(key,out paused) && paused==hash))return;
+                blockPlacements[key].ContentDirty=true;
                 try{SynchronizeBlock(key,false);}catch(Exception error){blockPaused[key]=hash;blockNotices[id]=error.Message;Say(error.Message);Log(error);}
             }catch(Exception error){Log(error);if(id!=null)blockNotices[id]=error.Message;if(watchedBlock==key)watchedBlock=null;}
         }

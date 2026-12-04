@@ -8,8 +8,8 @@ using System.Windows.Forms;
 using System.Text;
 
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("0.4.13.0")]
-[assembly: AssemblyInformationalVersion("0.4.13")]
+[assembly: AssemblyVersion("0.4.16.0")]
+[assembly: AssemblyInformationalVersion("0.4.16")]
 
 namespace Byx.PowerPointTools
 {
@@ -270,7 +270,9 @@ namespace Byx.PowerPointTools
                 if (session.SlideShowRunning()) return;
 
                 session.GuardSelection();
-                if(KeyboardHook.IdleMilliseconds()>=1200 && (DateTime.UtcNow-lastBlockCheck).TotalSeconds>=2 && KeyboardHook.IsPowerPointForeground()) {
+                // Mouse movement is not an edit. Global last-input idle time
+                // starved block propagation while the user kept moving the mouse.
+                if(!KeyboardHook.IsEditingGesture() && (DateTime.UtcNow-lastBlockCheck).TotalSeconds>=2 && KeyboardHook.IsPowerPointForeground()) {
                     lastBlockCheck=DateTime.UtcNow;session.CheckBlocksAutomatically();
                 }
                 var host = ActivePane(false);
@@ -453,6 +455,7 @@ namespace Byx.PowerPointTools
         [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr value);
         [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr value, int code, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] private static extern short GetKeyState(int key);
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput input);
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flag);
@@ -470,6 +473,13 @@ namespace Byx.PowerPointTools
         }
 
         public static bool IsPowerPointForeground() { return IsEditorWindow(GetForegroundWindow()); }
+
+        public static bool IsEditingGesture() {
+            // Do not replace siblings during a drag, resize, or held keyboard
+            // gesture. Text editing is deferred by the session until it ends.
+            foreach(int key in new[]{1,2,4,16,17,18,37,38,39,40})if(GetAsyncKeyState(key)<0)return true;
+            return false;
+        }
 
         public static bool IsEditorWindow(IntPtr target)
         {

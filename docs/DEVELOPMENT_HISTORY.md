@@ -1,8 +1,8 @@
-﻿> 이 문서는 0.4.10까지의 과거 개발 기록입니다. 현재 상태는 ../NEXT_TASKS.md, 최신 검증은 VALIDATION.md를 따릅니다.
+﻿> 이 문서는 0.4.10까지의 과거 개발 기록입니다. 현재 상태는 [NEXT_TASKS.md](../NEXT_TASKS.md), 최신 검증은 [VALIDATION.md](VALIDATION.md)를 따릅니다.
 
-# COREARC PowerPoint Tools — 다음 작업
+# COREARC PowerPoint Tools — 과거 개발 기록
 
-최종 정리: 2026-12-02 · 현재 소스·설치 버전: **0.4.10**
+기록 시점: 2026-12-02 · 당시 소스·설치 버전: **0.4.10**
 
 ## 2026-12-02 v0.4.10 실제 검사·설치·패키지 완료
 

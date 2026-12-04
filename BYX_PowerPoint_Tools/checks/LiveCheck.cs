@@ -215,7 +215,7 @@ internal static class LiveCheck
             badge.TextFrame.TextRange.Text="25";
             session.RecolorSelectedArtwork(Color.Blue,Color.White);
             Assert((string)badge.TextFrame.TextRange.Text=="25","badge recolor preserves edited number");
-            session.InsertLibraryItemAt(modern.First(x=>x.Kind=="icon"),Color.Blue,Color.White,"",new PointF(.25f,.75f));
+            session.InsertLibraryItemAt(modern.First(x=>x.Kind=="icon" && x.Style=="tabler"),Color.Blue,Color.White,"",new PointF(.25f,.75f));
             dynamic positioned=app.ActiveWindow.Selection.ShapeRange;
             Assert(Math.Abs((float)positioned.Left+(float)positioned.Width/2-(float)doc.PageSetup.SlideWidth*.25f)<.1f &&
                 Math.Abs((float)positioned.Top+(float)positioned.Height/2-(float)doc.PageSetup.SlideHeight*.75f)<.1f,"icon center matches chosen slide position");
@@ -227,8 +227,9 @@ internal static class LiveCheck
             Assert((int)cover.Type==6,"cover consists of editable grouped shapes");
             session.RecolorSelectedArtwork(Color.Blue,Color.Beige);
             Assert((int)cover.GroupItems.Item(1).Fill.ForeColor.RGB==ArtworkColor.Office(Color.Beige),"cover background recolors independently");
-            var icon=modern.First(x=>x.Kind=="icon");string iconHash=ImageAsset.Read(icon.File).Hash;
-            string expectedIcon=Path.Combine(output,"expected-icon.png");
+            foreach(string iconStyle in new[]{"tabler","lucide"}) {
+            var icon=modern.First(x=>x.Kind=="icon" && x.Style==iconStyle);string iconHash=ImageAsset.Read(icon.File).Hash;
+            string expectedIcon=Path.Combine(output,"expected-icon-"+iconStyle+".png");
             using(var source=Image.FromFile(icon.File))using(var result=ArtworkColor.Recolor(source,Color.Blue))result.Save(expectedIcon,System.Drawing.Imaging.ImageFormat.Png);
             session.InsertLibraryItem(icon,Color.Red,Color.White,"");
             dynamic iconShape=app.ActiveWindow.Selection.ShapeRange.Item(1);float iconLeft=(float)iconShape.Left;
@@ -238,6 +239,7 @@ internal static class LiveCheck
             doc.Save();
             string iconKey=session.CurrentSlideId()+":"+(int)recoloredIcon.Id;
             Assert(EmbeddedHash(Path.Combine(output,"live.pptx"),iconKey)==ImageAsset.Read(expectedIcon).Hash,"recolored icon pixels persist in saved PPT");
+            }
             using(var form=new Form { ClientSize=new Size(445,680) })
             using(var pane=new ToolPane(modernLibrary, templateLibrary) { Dock=DockStyle.Fill }) {
                 form.Controls.Add(pane); pane.Bind(session,Path.Combine(output,"live.pptx")); form.Show(); pane.ShowTab(2); Application.DoEvents();
@@ -271,7 +273,7 @@ internal static class LiveCheck
                 }
                 pane.ShowTab(2);Application.DoEvents();
                 var symbolList=(ListView)typeof(ToolPane).GetField("symbols",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(pane);
-                Assert(symbolList.Items.Count>500 && symbolList.Items.Count<=750, "initial symbol tab deduplicates icon concepts");
+                Assert(symbolList.Items.Count>100 && symbolList.Items.Cast<ListViewItem>().Where(x=>((SymbolItem)x.Tag).Kind=="icon").All(x=>((SymbolItem)x.Tag).Style=="tabler"), "initial symbol tab shows the modern default pack");
                 using(var bitmap=new Bitmap(445,680)) { pane.DrawToBitmap(bitmap,new Rectangle(0,0,445,680)); bitmap.Save(Path.Combine(output,"new-symbol-pane.png")); }
                 var search=(TextBox)typeof(ToolPane).GetField("symbolSearch",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(pane);
                 search.Text="인포"; Application.DoEvents();

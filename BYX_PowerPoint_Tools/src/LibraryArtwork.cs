@@ -13,7 +13,18 @@ namespace Byx.PowerPointTools
         internal static Image Preview(SymbolItem item,Color color,Color background,string number,int width,int height)
         {
             if(item.Kind=="icon") {
-                using(var source=Image.FromFile(item.File)) using(var colored=ArtworkColor.Recolor(source,color)) return ArtworkColor.Fit(colored,width,height,true);
+                using(var source=Image.FromFile(item.File)) using(var colored=ArtworkColor.Recolor(source,color)) {
+                    var result=new Bitmap(width,height,PixelFormat.Format32bppArgb);
+                    using(var g=Graphics.FromImage(result)) {
+                        bool light=color.R*.299+color.G*.587+color.B*.114>210;
+                        g.Clear(light?Color.FromArgb(112,120,132):Color.White);
+                        g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                        float padding=Math.Min(width,height)*.18f;
+                        float scale=Math.Min((width-padding*2)/colored.Width,(height-padding*2)/colored.Height);
+                        float w=colored.Width*scale,h=colored.Height*scale;g.DrawImage(colored,(width-w)/2,(height-h)/2,w,h);
+                    }
+                    return result;
+                }
             }
             if(item.Kind!="badge" && item.Kind!="cover") {
                 if(!File.Exists(item.Preview)) return null;

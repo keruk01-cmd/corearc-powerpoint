@@ -43,6 +43,10 @@ internal static class BlockCheck {
             for(int tick=0;tick<3;tick++){Application.DoEvents();session.CheckBlocksAutomatically();}
             Console.WriteLine("First automatic status="+session.Notice+" selection="+session.SelectedBlockKey()+" textSelection="+session.HasTextSelection());
             Check(session.ReadBlocks().All(x=>TextOf((object)session.LiveShape(x.Key))=="first edit"),"native duplicate syncs without first forcing a manual synchronization");
+            app.ActiveWindow.Selection.Unselect();session.ObserveBlockSelection();session.CheckBlocksAutomatically();
+            session.LiveShape(source).GroupItems.Item(2).TextFrame.TextRange.Text="unselected edit";
+            session.CheckBlocksAutomatically();
+            Check(session.ReadBlocks().All(x=>TextOf((object)session.LiveShape(x.Key))=="unselected edit"),"content changes propagate even when selection tracking missed the edited block");
             session.SynchronizeBlock(source,true);
             doc.Windows.Item(1).View.GotoSlide(2);Clipboard.SetText("block-regression-clipboard");
             Check(ClipboardRestored(),"clipboard fixture is ready before insertion");

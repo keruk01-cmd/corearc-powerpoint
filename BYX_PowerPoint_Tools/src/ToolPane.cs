@@ -20,7 +20,7 @@ namespace Byx.PowerPointTools
         private readonly NavigationTabs tabs = new NavigationTabs();
         private readonly NavigationTabs managementTabs = new NavigationTabs { Dock=DockStyle.Fill };
         // Preserve the public/ribbon tab IDs while sharing one management page.
-        private int ActiveTab { get { return tabs.SelectedIndex==0 ? managementTabs.SelectedIndex : tabs.SelectedIndex+1; } }
+        private int ActiveTab { get { return tabs.SelectedIndex==0 ? 1-managementTabs.SelectedIndex : tabs.SelectedIndex+1; } }
         private sealed class BufferedListView : ListView { internal BufferedListView() { DoubleBuffered = true; } }
         private readonly ListView locks = new BufferedListView(), images = new BufferedListView(), symbols = new BufferedListView();
         private readonly Label status = new Label(), imagePath = new Label();
@@ -58,16 +58,20 @@ namespace Byx.PowerPointTools
             frame.RowStyles.Add(statusRow);
             frame.Padding = new Padding(8, 8, 8, 4);
             tabs.Dock = DockStyle.Fill;
-            managementTabs.AddPage(Page("잠금 관리", LockPage()));
             managementTabs.AddPage(Page("이미지 관리", ImagePage()));
-            managementTabs.SelectedIndex=1;
+            managementTabs.AddPage(Page("잠금 관리", LockPage()));
+            managementTabs.SelectedIndex=0;
             tabs.AddPage(Page("이미지·잠금", managementTabs));
             tabs.AddPage(Page("심볼", SymbolPage()));
             tabs.AddPage(Page("양식", TemplatePage()));
             tabs.AddPage(Page("블록", BlockPage()));
-            EventHandler tabChanged = delegate
+            EventHandler tabChanged = delegate(object sender,EventArgs e)
             {
                 if(showingTab)return;
+                if(sender==tabs && tabs.SelectedIndex==0) {
+                    showingTab=true;
+                    try{managementTabs.SelectedIndex=0;}finally{showingTab=false;}
+                }
                 if (session != null) session.Tab = ActiveTab;
                 if (ActiveTab <= 1) Run(delegate { RefreshState(false); LoadNextThumbnail(); });
                 if (ActiveTab == 2) Run(EnsureLibrary);
@@ -75,6 +79,7 @@ namespace Byx.PowerPointTools
                 if (ActiveTab == 4) Run(RefreshBlocks);
             };
             tabs.SelectedIndexChanged += tabChanged;
+            tabs.PageActivated+=delegate{if(tabs.SelectedIndex==0 && ActiveTab!=1)ShowTab(1);};
             managementTabs.SelectedIndexChanged += tabChanged;
             frame.Controls.Add(tabs, 0, 0);
             status.Dock = DockStyle.Fill;
@@ -129,7 +134,7 @@ namespace Byx.PowerPointTools
         internal void ShowTab(int index)
         {
             showingTab=true;
-            try {if(index<=1)managementTabs.SelectedIndex=index;tabs.SelectedIndex = index<=1?0:index-1;if(session!=null)session.Tab=index;}finally{showingTab=false;}
+            try {if(index<=1)managementTabs.SelectedIndex=1-index;tabs.SelectedIndex = index<=1?0:index-1;if(session!=null)session.Tab=index;}finally{showingTab=false;}
             // SelectedIndexChanged may not fire before the native tab handle exists.
             if (session != null && index == 2) EnsureLibrary();
             if (session != null && index == 3) EnsureTemplates();
@@ -280,9 +285,9 @@ namespace Byx.PowerPointTools
             symbolCategory.Width = 112;
             symbolCategory.Items.Add("전체"); symbolCategory.SelectedIndex = 0;
             symbolSearch.Width = 104;
-            symbolStyle.DropDownStyle=ComboBoxStyle.DropDownList;symbolStyle.Width=76;
-            symbolStyle.Items.AddRange(new object[]{"둥근 선","각진 선"});symbolStyle.SelectedIndex=0;
-            symbolStyle.SelectedIndexChanged+=delegate {FilterLibrary();};
+            symbolStyle.DropDownStyle=ComboBoxStyle.DropDownList;symbolStyle.Width=128;symbolStyle.DropDownWidth=180;
+            symbolStyle.Items.AddRange(new object[]{"Tabler · 모던 라인","Lucide · 미니멀","Material · 둥근 선","Material · 각진 선"});symbolStyle.SelectedIndex=0;
+            symbolStyle.SelectedIndexChanged+=delegate {if(!loadingLibrary)ReloadLibraryCore();};
             symbolSearch.AccessibleName = "심볼 검색";
             tips.SetToolTip(symbolSearch, "이름·한글·영문 키워드 검색");
             symbolSearch.TextChanged += delegate { if(symbolSearch.Focused){searchDelay.Stop();searchDelay.Start();}else FilterLibrary(); };
@@ -801,7 +806,7 @@ namespace Byx.PowerPointTools
             loadingLibrary = true;
             try {
                 symbolCategory.Items.Clear(); symbolCategory.Items.Add("전체");
-                foreach (string name in libraryItems.Select(x => x.Category).Distinct().OrderBy(x => x)) symbolCategory.Items.Add(name);
+                foreach (string name in libraryItems.Where(x=>x.Kind!="icon" || x.Style==SelectedIconStyle).Select(x => x.Category).Distinct().OrderBy(x => x)) symbolCategory.Items.Add(name);
                 symbolCategory.SelectedItem = symbolCategory.Items.Contains(category) ? category : "전체";
             } finally { loadingLibrary = false; }
             FilterLibrary();
@@ -819,7 +824,8 @@ namespace Byx.PowerPointTools
             try
             {
                 symbols.Items.Clear();
-                foreach (var entry in SymbolLibrary.DisplayItems(libraryItems.Where(x => (x.Kind!="icon" || x.Style==(symbolStyle.SelectedIndex==1?"outlined":"rounded")) && SymbolLibrary.Matches(x, symbolCategory.SelectedItem as string, symbolSearch.Text)),symbolCategory.SelectedItem as string))
+                string style=SelectedIconStyle;
+                foreach (var entry in SymbolLibrary.DisplayItems(libraryItems.Where(x => (x.Kind!="icon" || x.Style==style) && SymbolLibrary.Matches(x, symbolCategory.SelectedItem as string, symbolSearch.Text)),symbolCategory.SelectedItem as string))
                 {
                     var row = new ListViewItem(entry.Name) { Tag = entry, ToolTipText = entry.Name+" · "+entry.Category + " · " + entry.Keywords };
                     if(symbolThumbs.Images.ContainsKey(entry.File))row.ImageKey=entry.File;

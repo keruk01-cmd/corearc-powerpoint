@@ -49,6 +49,7 @@ namespace Byx.PowerPointTools
         {
             app = application;
             Auto = false;
+            Tab = 1;
         }
 
         internal static void Log(Exception error)

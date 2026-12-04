@@ -23,6 +23,7 @@ namespace Byx.PowerPointTools
         private readonly List<Button> buttons = new List<Button>();
         private int selected;
         internal event EventHandler SelectedIndexChanged;
+        internal event EventHandler PageActivated;
         internal NavigationTabs() {
             DoubleBuffered=true;BackColor=EditorStyle.Canvas;
             for(int i=0;i<4;i++)navigation.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
@@ -44,7 +45,7 @@ namespace Byx.PowerPointTools
                 Cursor=Cursors.Hand,AccessibleRole=AccessibleRole.PageTab,UseVisualStyleBackColor=false};
             button.FlatAppearance.BorderSize=0;
             button.FlatAppearance.MouseOverBackColor=Color.FromArgb(235,241,255);
-            button.Click+=delegate {SelectedIndex=index;};
+            button.Click+=delegate {SelectedIndex=index;if(PageActivated!=null)PageActivated(this,EventArgs.Empty);};
             button.Paint+=delegate(object sender,PaintEventArgs e) {
                 if(selected==index)using(var brush=new SolidBrush(EditorStyle.Accent))e.Graphics.FillRectangle(brush,12,button.Height-3,Math.Max(0,button.Width-24),3);
             };

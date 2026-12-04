@@ -1,4 +1,63 @@
-﻿# 0.4.13 설치·검증 완료
+﻿# 검증 기록
+
+## 0.4.16 (2026-12-04)
+
+DLL **0.4.16.0 / 397312 bytes** 설치와 신규 PowerPoint 자동 연결 PASS. 실제 설치 라이브러리 Tabler 5,528개·Lucide 2,182개 확인. 중복 제거 후 표시 항목은 각각 5,510개·2,174개입니다.
+
+- `qa/installed-blocks-20261204-022826`: 테스트 추가 기능 없이 실제 설치된 AddIn만 실행. 선택 없는 블록 내부 텍스트를 두 번 연속 수정하고 복사본 자동 반영 확인. 테스트 문서 저장 후 PowerPoint 종료.
+- `qa/block-timer-20261204-021815`: 실제 AddIn.OnConnection·WinForms 타이머·COM 이벤트를 사용. 자동 동기화 함수를 직접 호출하지 않음. 내부 편집·선택 해제·다른 슬라이드 native Copy/Paste 후 모든 복사본 반영 PASS. 실제 PowerPoint가 활성화된 상태로 검사했으며 foreground 조건을 우회하지 않음.
+- `qa/collaboration-20261204-021644`: BlockCheck 전체 PASS. 선택 추적 누락, 자동 반영, 독립 충돌 보존, 복사본 위치·크기, 다른 슬라이드·표·차트·저장 후 재열기 검사.
+- `qa/collaboration-20261204-021735`: BlockTransformCheck 전체 PASS. 4개 중 하나 이동 시 나머지 개체 기준점 유지, 비균일 배율·37도 회전, 변형된 복사본에서 역방향 편집, 재열기·독립 편집 보존.
+- `BYX_PowerPoint_Tools/qa/artwork-20261204-020856`: ArtworkCheck PASS. 중복 제거 후 각 팩 기존 10배 이상, 기본 이미지 탭·팩 전환·미리보기·기존 기능 확인.
+- PackageCheck/FeatureCheck PASS: 전체 자산 9,104개, 한글 검색·라이선스·기존 사용자 태그 보존. 스테이징 소스·검사·README·manifest 54개 해시 일치.
+- ZIP `COREARC_PowerPoint_Tools_v0.4.16.zip`, 91,185,336 bytes. `qa/release-20261204-021926` 스테이징 및 압축 해제본 검사 모두 PASS.
+
+## 최신 검사 재실행
+
+PowerPoint 검사는 사용자 문서를 저장·종료한 뒤 아래 순서로 하나씩 실행합니다. 타이머 및 설치본 블록 검사에서 `READY`가 표시되면 생성된 테스트 PowerPoint 창을 활성화하고 결과가 나올 때까지 유지합니다.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-block-timer.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-collaboration.ps1 -CheckName BlockCheck
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-collaboration.ps1 -CheckName BlockTransformCheck
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-artwork.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File BYX_PowerPoint_Tools/Install.ps1 -VerifyOnly
+```
+
+설치된 0.4.16은 `scripts/check-installed.ps1`과 `scripts/check-installed-blocks.ps1`로 확인합니다. 배포 생성은 `scripts/package-release.ps1 -Version 0.4.16`을 사용하며 스테이징과 압축 해제본을 검사합니다. 아래 구버전 명령은 당시 기록입니다.
+
+ZIP SHA256: `6DEF2E3D1300236D1E3310F6C1A43F30C4213155D84F3EBCB8B8EF9BA11D5865`.
+
+## 0.4.15
+
+아래는 이전 버전의 검증 이력입니다. 현재 완료 상태와 재실행 명령은 문서 상단의 0.4.16 및 최신 재실행 안내를 따릅니다.
+
+2026-12-04. DLL **0.4.15.0 / 395776 bytes** 설치 및 새 PowerPoint에서 자동 연결 PASS. 설치 라이브러리에 신규 아이콘 메타데이터 292개 확인.
+
+배포 ZIP `COREARC_PowerPoint_Tools_v0.4.15.zip` / 12706836 bytes. `qa/release-20261204-014819` 스테이징과 압축 해제본 PackageCheck/FeatureCheck PASS. 소스·검사·README·자산 manifest 47개 파일의 SHA256이 작업본과 일치합니다.
+
+- ArtworkCheck: `BYX_PowerPoint_Tools/qa/artwork-20261204-014326` PASS. 첫 세션 기본 화면, 다른 탭에서 복귀, 활성 이미지·잠금 제목 재클릭은 이미지 관리로 이동. 명시적인 잠금 리본 진입 보존. Tabler/Lucide/Material 선택, 팩별 카테고리, 흰 아이콘 대비 및 미리보기 렌더 확인.
+- LiveCheck: `qa/collaboration-20261204-014435` PASS. Tabler·Lucide 아이콘 실제 삽입, 위치 지정, 재색상 시 원본 보존, 포함 데이터 해시와 저장 결과, 라이브러리 기본 팩·한글 검색 및 기존 이미지·필터·잠금 회귀.
+- PackageCheck/FeatureCheck PASS. 기존 1394개 및 신규 292개로 총 1686개, Tabler 147개·Lucide 145개, 팩별 한글 검색, 전체 라이선스 포함 확인.
+- `scripts/build-line-icons.cjs`는 로컬의 고정 버전 @tabler/icons 3.55.0, lucide-static 1.85.0에서 생성합니다. 원본 SVG와 Tabler MIT, Lucide ISC/Feather MIT 전체 고지를 보관합니다. PNG는 512px, 1.5px stroke 기준 파생본입니다.
+- 사용자가 추가·삭제·수정한 기존 라이브러리를 덮어쓰지 않는 기존 설치 정책을 유지합니다. 신규 팩별 디렉터리를 추가합니다. 중복 이미지 제거로 화면에 표시되는 항목 수는 파일 수보다 적을 수 있습니다.
+
+# 0.4.14 블록·탭 검증
+
+2026-12-04. 사용자 PowerPoint 종료 확인 후 별도 테스트 문서로 검사했습니다.
+
+설치 완료: DLL **0.4.14.0 / 394240 bytes**. `scripts/check-installed.ps1`에서 새 PowerPoint 자동 연결 PASS. 설치 전 PackageCheck/FeatureCheck PASS. 사용자 작업 문서는 수정하지 않았습니다.
+
+배포 완료: `COREARC_PowerPoint_Tools_v0.4.14.zip` / 9831323 bytes. `qa/release-20261204-005510` 스테이징 및 압축 해제본 PackageCheck/FeatureCheck PASS. 압축 해제본의 소스·검사·패키지 README 해시가 작업본과 일치합니다.
+
+- BlockTransformCheck: `qa/collaboration-20261204-004900` PASS. 4개 개체 중 하나를 이동할 때 나머지 개체 좌표 보존, 기존 외곽에 재축소하지 않는 동작, 가로 0.65/세로 1.4 배율 및 37도 회전 복사본, 회전 복사본에서 역방향 편집, 기존 버전 블록, 저장·재열기, 독립 수정 충돌과 충돌 복사본을 이동한 후에도 편집 보호.
+- BlockCheck: `qa/collaboration-20261204-005017` PASS. 초기 수동 반영 없는 자동 반영, 복사·충돌·명시적 해결·클립보드 보존, 그룹·표·차트 편집 및 재열기.
+- ArtworkCheck: `BYX_PowerPoint_Tools/qa/artwork-20261204-004958` PASS. 이미지/잠금 리본 진입과 블록 패널, 이미지 관리가 왼쪽인 렌더 결과 확인.
+- BlockPlacementMathCheck: `qa/collaboration-20261204-001603`에서 기준점·비균일 배율·회전·반전 계산 PASS. 실제 Office 반전·모든 중첩 그룹 구조의 전수 검증은 아닙니다.
+- 초기 검사 실패: Office가 그룹 자식의 중심·각도를 슬라이드 좌표로 반환하는 점을 반영해 수정했고, 단독 표의 회전 제한과 텍스트 재배치 시 최소 행 높이 증가를 처리했습니다. 단독 표는 좌상단을 유지하고 필요한 높이 증가를 허용합니다.
+- 59번 도면 교체 문제는 미해결이며 이번 블록 변경으로 해결됐다고 판정하지 않습니다.
+
+# 0.4.13 설치·검증 완료
 
 - A3 픽셀 비율·반복 크롭 교체, 원본 파일명 동시 변경, 선택 그림만 교체, 교체 전 포함 데이터 검증, 깨진 그림 XML 크롭 복구를 구현했습니다.
 - 이름 변경은 우클릭/F2로 통일하고 더보기의 중복 이름 변경 메뉴는 제거했습니다. 별도 옵션은 없습니다.

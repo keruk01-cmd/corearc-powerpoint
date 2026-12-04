@@ -13,7 +13,12 @@ internal static class FeatureCheck
         var library = new SymbolLibrary(Path.Combine(args[0], "library"));
         Check(!PowerPointSession.ContentMatches(null,"ABC") && !PowerPointSession.ContentMatches("ABC",null) && !PowerPointSession.ContentMatches("ABC","DEF") && PowerPointSession.ContentMatches("ABC","abc"),"image refresh fails closed for missing or changed content baselines");
         var entries = library.Read().ToList();
-        Check(entries.Count == 1394, "base pack plus 108 program variants and 6 editable designs found");
+        Check(entries.Count == 9104, "existing 1394 assets plus 7710 complete line-pack entries found");
+        Check(entries.Count(x=>x.Style=="tabler")==5528 && entries.Count(x=>x.Style=="lucide")==2182,"both expanded icon packs installed completely (over ten times each)");
+        foreach(string style in new[]{"tabler","lucide"}) {
+            foreach(string word in new[]{"아파트","엘리베이터","회의","카페","비행기"})Check(entries.Any(x=>x.Style==style && SymbolLibrary.Matches(x,"전체",word)),style+" Korean search: "+word);
+        }
+        Check(File.Exists(Path.Combine(args[0],"library/.licenses/Tabler-LICENSE.txt")) && File.Exists(Path.Combine(args[0],"library/.licenses/Lucide-LICENSE.txt")),"upstream licenses accompany both packs");
         Check(entries.Count(x => x.Style=="rounded" && SymbolLibrary.Matches(x, "전체", "인포")) == 1, "Korean synonym search");
         Check(entries.All(x=>!x.Category.Contains("Google") && !x.Category.Contains("COREARC")),"categories contain purposes, not vendor names");
         foreach(string name in new[]{"비행기","선박","버스 정류장","기차","아파트","빌라","다세대주택","단독주택","연립주택","어린이집","유치원","학교","중학교","고등학교","사우나","찜질방","목욕탕","회사","판매시설","소매점","음식점","카페","소품점","패션 매장","전시장","미술관","청사"})

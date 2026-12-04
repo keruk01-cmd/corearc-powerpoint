@@ -121,7 +121,12 @@ internal static class ArtworkCheck
             Check(thumbs.Images.Count>0 && thumbs.Images.Count<=4,"icon list loads a bounded visible batch");
             var symbols=(ListView)typeof(ToolPane).GetField("symbols",Private).GetValue(pane);
             Check(symbols.ContextMenuStrip.Items.Cast<ToolStripItem>().Any(x=>x.Text=="태그 설정…") && symbols.ContextMenuStrip.Items.Cast<ToolStripItem>().Any(x=>x.Text=="삭제"),"symbol context menu supports tags and deletion");
-            Check(symbols.Items.Count>500 && symbols.Items.Count<=750,"default list collapses duplicate icon concepts and identical files");
+            Check(symbols.Items.Count>=1470 && symbols.Items.Cast<ListViewItem>().Where(x=>((SymbolItem)x.Tag).Kind=="icon").All(x=>((SymbolItem)x.Tag).Style=="tabler"),"default Tabler list exceeds ten times the previous pack after deduplication: "+symbols.Items.Count);
+            var stylePicker=(ComboBox)typeof(ToolPane).GetField("symbolStyle",Private).GetValue(pane);
+            stylePicker.SelectedIndex=1;
+            Check(symbols.Items.Count>=1450 && symbols.Items.Cast<ListViewItem>().Where(x=>((SymbolItem)x.Tag).Kind=="icon").All(x=>((SymbolItem)x.Tag).Style=="lucide"),"Lucide list exceeds ten times the previous pack after deduplication: "+symbols.Items.Count);
+            stylePicker.SelectedIndex=2;
+            Check(symbols.Items.Count>500,"existing Material pack remains selectable");stylePicker.SelectedIndex=0;
             Check(symbols.View==View.LargeIcon && symbols.GetItemRect(1).Left>symbols.GetItemRect(0).Left,"symbols form multiple grid columns");
             var category=(ComboBox)typeof(ToolPane).GetField("symbolCategory",Private).GetValue(pane);
             Check(category.Items.Cast<string>().All(x=>!x.Contains("Google") && !x.Contains("COREARC")),"category selector hides vendor names");
@@ -144,6 +149,14 @@ internal static class ArtworkCheck
             pane.ShowTab(0);Check(locks.Visible && !images.Visible,"lock ribbon route opens shared management tab");
             Save(pane,Path.Combine(args[1],"management-locks.png"));
             pane.ShowTab(1);Check(images.Visible && !locks.Visible,"image ribbon route opens shared management tab");
+            Check(new PowerPointSession(null).Tab==1,"new application session starts with image management");
+            var navigation=(NavigationTabs)typeof(ToolPane).GetField("tabs",Private).GetValue(pane);
+            pane.ShowTab(0);navigation.SelectedIndex=1;navigation.SelectedIndex=0;
+            Check(images.Visible && !locks.Visible,"returning from another tab resets management page to images");
+            pane.ShowTab(0);
+            var navButtons=(System.Collections.Generic.List<Button>)typeof(NavigationTabs).GetField("buttons",Private).GetValue(navigation);
+            navButtons[0].PerformClick();
+            Check(images.Visible && !locks.Visible,"clicking active management heading also opens images");
             Check(((NavigationTabs)typeof(ToolPane).GetField("tabs",Private).GetValue(pane)).SelectedIndex==0,"both managers share first navigation page");
             Save(pane,Path.Combine(args[1],"management-images.png"));
             typeof(ToolPane).GetField("session",Private).SetValue(pane,new PowerPointSession(null));
@@ -164,7 +177,7 @@ internal static class ArtworkCheck
         using(var white=(Bitmap)LibraryArtwork.Preview(entries.First(x=>x.Kind=="icon"),Color.White,Color.White,"",96,96)) {
             bool light=false,dark=false;
             for(int y=0;y<96;y++)for(int x=0;x<96;x++){var p=white.GetPixel(x,y);light|=p.R>245 && p.G>245;dark|=p.R<220;}
-            Check(light && dark,"white icon remains visible against checker background");
+            Check(light && dark,"white icon remains visible against contrasting preview background");
             white.Save(Path.Combine(args[1],"white-icon.png"));
         }
         var drop=new DataObject();drop.SetData(DataFormats.FileDrop,new[]{Path.Combine(args[0],"checks","Replacement.png")});
