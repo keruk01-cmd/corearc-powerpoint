@@ -2,6 +2,16 @@
 
 ## 0.4.19 (2026-12-04)
 
+### 추가 검증과 현재 한계
+
+- 재개 검증 `qa/installed-blocks-20261204-200713/result.txt`: 실제 설치된 추가 기능을 자동 로드하고 PowerPoint 창을 활성화한 상태에서 두 번 연속 텍스트 편집 및 굵기 전파 PASS. READY 안내 후 Computer Use의 실제 Ctrl+Z/Y 키 입력으로 동일 슬라이드 원본·연결 복사본 두 개의 굵기 Undo/Redo PASS. 검사가 COM으로 두 개체의 Font.Bold를 읽어 검증했고 종료 코드 0, `installed-blocks.pptx` 저장 후 테스트 PowerPoint 종료. 이 결과는 다른 슬라이드와 별도 후속 편집 조합의 실제 입력 검증을 포함하지 않음.
+- 같은 날 기본 Native 검사 재실행은 연속 텍스트 전파와 굵기 전파 PASS 후 `Installed Undo failed: -1,0` 실패. 원본 굵기가 남고 복사본만 복원됨. 실제 리본 클릭 결과와 구분함.
+- 테스트 사본 `qa/manual-input-20261204/manual-input.pptx`: 실제 Ctrl+3(양식), Ctrl+4(블록), Ctrl+1(이미지) 전환 PASS. 이미지 목록 클릭·Shift+Down으로 두 행 선택 후 이미지 교체 버튼을 클릭해 두 행 매칭 창 표시 확인. 탐색기 전환 중 도구 세션 오류가 발생했고, 재조회 시 PowerPoint와 매칭 창은 유지되었으나 탐색기 캡처는 다른 앱 화면을 반환함. 실제 파일 드롭·교체는 미검증이며 매칭 창은 열린 상태로 남김.
+- 새 빈 프레젠테이션에서 실제 Ctrl+2 입력으로 심볼 탭 표시 PASS. 당시 화면 도구 오류로 중단했던 Ctrl+3/4와 Ctrl+Z/Y는 위 후속 검사에서 확인함. 탐색기 마우스 드롭은 여전히 미검증.
+- 저장소 검사 스크립트에 `-UndoInput Keyboard`, 실행 로그와 실패 사본 저장을 추가함. Keyboard 실행 성공 후 추가한 실패 사본 저장 경로는 문법 검사만 완료했으며 실패 상황에서의 저장은 아직 실행 검증하지 않음. 제품 DLL과 배포 ZIP은 변경하지 않음.
+
+### 배포 시점 검증
+
 - 설치 DLL 0.4.19.0 / 456,704 bytes. 설치본 자동 로드, 두 장 매칭 교체, 프레임·미선택 유지, 잠금 토글·썸네일 자물쇠, 그림 선택, 종횡비, 심볼 페이지, 탭 재배치 PASS: `qa/installed-workflow-20261204-160804`.
 - 외부 파일 DragEnter/DragOver/Drop와 내부 문자열 행 드롭, 파일명 표시 PASS: `qa/batch-images-20261204-155049`. 실제 Explorer 마우스 드롭 테스트는 수행하지 않음.
 - 원본·동일/다른 슬라이드 복사본 세 개의 복합 Undo/Redo와 별도 후속 편집 보존 PASS: `qa/inprocess-20261204-154916`. Ctrl+Z/Y의 HandleShortcut 라우팅을 통한 동일 검사 PASS: `qa/inprocess-20261204-160936` (`scripts/BlockUndoRoutingCheck.cs`). 실제 키 입력과 라우팅 검사를 구분함.
