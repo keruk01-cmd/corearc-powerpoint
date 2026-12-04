@@ -3,6 +3,7 @@ using System;
 namespace Byx.PowerPointTools {
     internal sealed partial class PowerPointSession {
         private int imageUndoDepth;
+        internal IDisposable BeginImageBatch() { return BeginImageUndo(); }
 
         private IDisposable BeginImageUndo() {
             if(imageUndoDepth==0){app.StartNewUndoEntry();imageKeyAliases.Clear();}

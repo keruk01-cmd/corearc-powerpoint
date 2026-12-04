@@ -200,6 +200,7 @@ namespace Byx.PowerPointTools
                 throw new InvalidOperationException("잠금을 해제한 뒤 이미지를 교체하세요.");
             var entry = knownEntry ?? LiveEntries(false).FirstOrDefault(x => x.Key == key);
             if (entry == null)throw new InvalidOperationException("교체할 그림을 찾지 못했습니다.");
+            MarkImageListChange(entry.SlideId);
             if(!entry.TopLevel)return ReplaceGroupPicture(key,asset,reference,preserveFilter,select,entry,replacementName);
             dynamic slide = Window().Presentation.Slides.FindBySlideID(entry.SlideId);
             if (HasAnimation((object)slide, (int)old.Id))

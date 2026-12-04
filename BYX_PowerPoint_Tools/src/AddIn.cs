@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,8 +8,8 @@ using System.Windows.Forms;
 using System.Text;
 
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("0.4.16.0")]
-[assembly: AssemblyInformationalVersion("0.4.16")]
+[assembly: AssemblyVersion("0.4.19.0")]
+[assembly: AssemblyInformationalVersion("0.4.19")]
 
 namespace Byx.PowerPointTools
 {
@@ -73,6 +73,11 @@ namespace Byx.PowerPointTools
         [DispId(112)] void RibbonLoaded([MarshalAs(UnmanagedType.IDispatch)] object ribbon);
         [DispId(113)] [return: MarshalAs(UnmanagedType.VariantBool)] bool LockVisible([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(114)] [return: MarshalAs(UnmanagedType.VariantBool)] bool UnlockVisible([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(116)] [return: MarshalAs(UnmanagedType.VariantBool)] bool CreateBlockVisible([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(117)] [return: MarshalAs(UnmanagedType.VariantBool)] bool DetachBlockVisible([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(118)] void CopyToSlides([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(119)] void BlockUndoAction([MarshalAs(UnmanagedType.IDispatch)] object control,[In,Out,MarshalAs(UnmanagedType.VariantBool)] ref bool cancelDefault);
+        [DispId(120)] void BlockRedoAction([MarshalAs(UnmanagedType.IDispatch)] object control,[In,Out,MarshalAs(UnmanagedType.VariantBool)] ref bool cancelDefault);
     }
 
     [ComVisible(true), Guid("B975903E-A11B-427C-B155-0872888FC5B7"),
@@ -92,6 +97,15 @@ namespace Byx.PowerPointTools
         public void RibbonLoaded(object ribbon){ribbonUi=ribbon;}
         public bool LockVisible(object control){try{return session!=null && session.ContextCanLock();}catch{return false;}}
         public bool UnlockVisible(object control){try{return session!=null && session.ContextLockedEntries().Count>0;}catch{return false;}}
+        public bool CreateBlockVisible(object control){try{return session!=null && session.CanCreateSelectedBlock();}catch{return false;}}
+        public bool DetachBlockVisible(object control){try{return session!=null && session.SelectedBlockKeys().Count>0;}catch{return false;}}
+        public void BlockUndoAction(object control,ref bool cancelDefault){RouteBlockUndo(false,ref cancelDefault);}
+        public void BlockRedoAction(object control,ref bool cancelDefault){RouteBlockUndo(true,ref cancelDefault);}
+        private void RouteBlockUndo(bool redo,ref bool cancelDefault){
+            if(session!=null && session.RunningBlockUndo && !session.RunningNativeUndo){cancelDefault=true;return;}
+            if(session==null || session.RunningNativeUndo || session.Busy || session.DialogOpen || !session.BlockAuto || !session.HasBlockUndo)return;
+            cancelDefault=true;Queue(delegate{session.PerformBlockUndo(redo);InvalidateRibbon();});
+        }
         private void InvalidateRibbon(){try{if(ribbonUi!=null)ribbonUi.Invalidate();}catch{}}
         private IPaneFactory factory;
         private PowerPointSession session;
@@ -199,10 +213,11 @@ namespace Byx.PowerPointTools
                 (menu == "ContextMenuPicture" ? "<button id='CorearcReplacePicture' label='이미지 교체…' screentip='비율 유지 · 기존 프레임에 맞춰 크롭' onAction='ReplacePicture'/>" : "") +
                 "<button id='AddSymbol" + i + "' label='심볼 라이브러리에 추가' onAction='AddSymbol'/>" +
                 "<button id='CorearcGroup" + i + "' label='그룹 만들기' onAction='GroupObjects'/>" +
-                "<button id='CorearcCreateBlock" + i + "' label='블록 만들기' onAction='CreateBlock'/>" +
-                "<button id='CorearcDetachBlock" + i + "' label='블록 해제' onAction='DetachBlock'/>" +
+                "<button id='CorearcCreateBlock" + i + "' label='블록 만들기' onAction='CreateBlock' getVisible='CreateBlockVisible'/>" +
+                "<button id='CorearcDetachBlock" + i + "' label='블록 해제' onAction='DetachBlock' getVisible='DetachBlockVisible'/>" +
+                "<button id='CorearcCopySlides"+i+"' label='여러 슬라이드에 복사…' onAction='CopyToSlides'/>"+
                 "</contextMenu>"));
-            return "<customUI xmlns='" + UiNamespace + "' onLoad='RibbonLoaded'><ribbon><tabs><tab id='ByxTab' label='PPT 도구'>" +
+            return "<customUI xmlns='" + UiNamespace + "' onLoad='RibbonLoaded'><commands><command idMso='Undo' onAction='BlockUndoAction'/><command idMso='Redo' onAction='BlockRedoAction'/></commands><ribbon><tabs><tab id='ByxTab' label='PPT 도구'>" +
                 "<group id='ByxPanelGroup' label='COREARC PowerPoint Tools'>" +
                 "<button id='ByxPanel' label='도구 패널' onAction='TogglePanel' size='large'/>" +
                 "<button id='ByxImagesTab' label='이미지 관리' onAction='OpenImages'/>" +
@@ -344,9 +359,9 @@ namespace Byx.PowerPointTools
         public void OpenBlocks(object control) { Run(delegate {ShowTab(4);}); }
         public void CreateBlock(object control) { Queue(delegate {session.CreateBlock(null);var pane=ShowTab(4);if(pane!=null)pane.RefreshBlocks();}); }
         public void DetachBlock(object control) { Queue(delegate {
-            string key=session.SelectedBlockKey();if(key==null)throw new InvalidOperationException("해제할 블록을 선택하세요.");
-            session.DetachBlock(key);var pane=ShowTab(4);if(pane!=null)pane.RefreshBlocks();
+            session.DetachSelectedBlocks();InvalidateRibbon();var pane=ShowTab(4);if(pane!=null)pane.RefreshBlocks();
         }); }
+        public void CopyToSlides(object control){Queue(delegate{var pane=ShowTab(1);if(pane!=null)pane.CopySelectionToSlides();});}
         public void LockObject(object control) { Queue(delegate { var pane = ShowTab(0); if (pane != null) pane.LockSelection(); }); }
         public void UnlockObject(object control) {
             var targets=session==null?new List<ShapeEntry>():session.ContextLockedEntries().ToList();
@@ -364,6 +379,16 @@ namespace Byx.PowerPointTools
 
         private bool HandleShortcut(int key, bool shift, IntPtr target)
         {
+            if(key=='Z' || key=='Y') {
+                if(session!=null && session.RunningBlockUndo && session.OwnsEditingWindow(target))return true;
+                if(session==null || session.Busy || session.DialogOpen || !session.BlockAuto || !session.OwnsEditingWindow(target) || Control.FromChildHandle(target) is TextBoxBase || !session.HasBlockUndo)return false;
+                bool redo=key=='Y' || shift;Queue(delegate{session.PerformBlockUndo(redo);InvalidateRibbon();});return true;
+            }
+            if(key>='1' && key<='4') {
+                if(shift || session==null || session.Busy || session.DialogOpen || !session.OwnsEditingWindow(target))return false;
+                Queue(delegate{showing=true;var host=ActivePane(true);if(host!=null)host.Control.ShowTabPosition(key-'1');});
+                return true;
+            }
             if (session == null || session.Busy || session.DialogOpen || !session.OwnsEditingWindow(target)
                 || Control.FromChildHandle(target) is TextBoxBase || (!shift && !session.HasShapeSelection())
                 || (shift && session.HasTextSelection()))
@@ -502,7 +527,7 @@ namespace Byx.PowerPointTools
                 if (code >= 0 && wParam.ToInt64() == 1)
                 {
                     var message = (MessageData)Marshal.PtrToStructure(lParam, typeof(MessageData));
-                    if (message.Message == KeyDown && (message.WParam.ToUInt64() == 'L' || message.WParam.ToUInt64() == 'G')
+                    if (message.Message == KeyDown && (message.WParam.ToUInt64() == 'L' || message.WParam.ToUInt64() == 'G' || message.WParam.ToUInt64()=='Z' || message.WParam.ToUInt64()=='Y' || (message.WParam.ToUInt64()>='1' && message.WParam.ToUInt64()<='4'))
                         && GetKeyState(0x11) < 0 && GetKeyState(0x12) >= 0)
                     {
                         if ((message.LParam.ToInt64() & (1L << 30)) == 0)

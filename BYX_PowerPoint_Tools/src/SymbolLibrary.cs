@@ -12,18 +12,46 @@ namespace Byx.PowerPointTools
         public string Name, File, Preview, Category, Keywords, Kind, Style;
         public bool Native;
         internal string DisplayHash;
+        internal string CacheStamp;
     }
 
     internal sealed class SymbolLibrary
     {
         private readonly string root;
         private readonly bool templates;
+        private Dictionary<string,SymbolItem> catalog=new Dictionary<string,SymbolItem>(StringComparer.OrdinalIgnoreCase);
+        private string CatalogFile {get{return Path.Combine(root,".corearc-catalog.xml");}}
+        private static string AssetStamp(string file,string metadata,string keywords) {
+            var info=new FileInfo(file);
+            return info.Length+"|"+info.LastWriteTimeUtc.Ticks+"|"+File.GetLastWriteTimeUtc(metadata).Ticks+"|"+File.GetLastWriteTimeUtc(keywords).Ticks;
+        }
+        private void LoadCatalog() {
+            catalog.Clear();
+            if(!File.Exists(CatalogFile))return;
+            try {
+                using(var reader=XmlReader.Create(CatalogFile,new XmlReaderSettings {DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=32*1024*1024}))
+                foreach(var item in XDocument.Load(reader).Root.Elements("item")) {
+                    string file=Path.GetFullPath(Path.Combine(root,(string)item.Attribute("file")));
+                    if(!file.StartsWith(root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))continue;
+                    catalog[file]=new SymbolItem {File=file,Name=(string)item.Attribute("name"),Category=(string)item.Attribute("category"),Keywords=(string)item.Attribute("keywords"),Kind=(string)item.Attribute("kind"),Style=(string)item.Attribute("style"),DisplayHash=(string)item.Attribute("hash"),CacheStamp=(string)item.Attribute("stamp")};
+                }
+            }catch(Exception error){catalog.Clear();PowerPointSession.Log(error);}
+        }
+        internal void SaveCatalog(IList<SymbolItem> items) {
+            string temp=CatalogFile+"."+Guid.NewGuid().ToString("N");
+            try {
+                var document=new XDocument(new XElement("catalog",items.Where(x=>x.CacheStamp!=null).Select(x=>new XElement("item",
+                    new XAttribute("file",x.File.Substring(root.Length+1)),new XAttribute("name",x.Name??""),new XAttribute("category",x.Category??""),
+                    new XAttribute("keywords",x.Keywords??""),new XAttribute("kind",x.Kind??""),new XAttribute("style",x.Style??""),
+                    new XAttribute("stamp",x.CacheStamp),x.DisplayHash==null?null:new XAttribute("hash",x.DisplayHash)))));
+                document.Save(temp);if(File.Exists(CatalogFile))File.Replace(temp,CatalogFile,null);else File.Move(temp,CatalogFile);
+            }catch(Exception error){PowerPointSession.Log(error);}finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
+        }
         private static readonly Dictionary<string,string> displayHashes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         internal static void PrepareDisplayHashes(IList<SymbolItem> items)
         {
-            // Different byte lengths cannot be duplicates. Only open potential duplicates.
-            foreach(var group in items.Where(x=>x.Kind=="icon").GroupBy(x=>new FileInfo(x.File).Length)) {
-                if(group.Count()==1){group.First().DisplayHash="length:"+group.Key;continue;}
+            // Persist content hashes so later loads never decode or hash unchanged icons.
+            foreach(var group in items.Where(x=>x.Kind=="icon" && x.DisplayHash==null).GroupBy(x=>new FileInfo(x.File).Length)) {
                 foreach(var item in group) {
                     string key=item.File+"|"+File.GetLastWriteTimeUtc(item.File).Ticks+"|"+group.Key;
                     lock(displayHashes) {
@@ -83,6 +111,7 @@ namespace Byx.PowerPointTools
         {
             if (!Directory.Exists(root)) return Enumerable.Empty<SymbolItem>();
             if (!templates) MigrateLegacy();
+            LoadCatalog();
             return ReadFolder(root).OrderBy(x => x.Category).ThenBy(x => x.Name).ToList();
         }
 
@@ -98,6 +127,12 @@ namespace Byx.PowerPointTools
                     Keywords = "",
                     Preview = native || recipe ? Path.Combine(folder, ".previews", Path.GetFileName(file) + ".png") : file };
                 string metadata=recipe?file:file+".asset.xml";
+                string cacheStamp=AssetStamp(file,metadata,keywords);
+                SymbolItem cached;
+                if(catalog.TryGetValue(file,out cached) && cached.CacheStamp==cacheStamp) {
+                    cached.Native=native;cached.Preview=item.Preview;yield return cached;continue;
+                }
+                item.CacheStamp=cacheStamp;
                 if(File.Exists(metadata)) {
                     try {
                         using(var reader=XmlReader.Create(metadata,new XmlReaderSettings { DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=65536 })) {

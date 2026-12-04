@@ -12,6 +12,8 @@ namespace Byx.PowerPointTools
         [ThreadStatic] private static LoadingNotice active;
         private int completed;
         private int frames;
+        private int references=1;
+        private int disposed;
         private readonly System.Threading.Timer delay;
         internal int AnimationFrames {get{return Interlocked.CompareExchange(ref frames,0,0);}}
         private readonly string caption;
@@ -23,14 +25,21 @@ namespace Byx.PowerPointTools
                 if(Interlocked.CompareExchange(ref completed,0,0)!=0)return;
                 var thread=new Thread(Display){IsBackground=true,Name="COREARC loading indicator"};
                 thread.SetApartmentState(ApartmentState.STA);thread.Start();
-            },null,350,Timeout.Infinite);
+            },null,700,Timeout.Infinite);
         }
         internal static IDisposable Begin(Control control,string text) {
             if(control==null || control.IsDisposed || !control.IsHandleCreated || !control.Visible)return null;
-            if(active!=null && Interlocked.CompareExchange(ref active.completed,0,0)==0)return null;
+            if(active!=null && Interlocked.CompareExchange(ref active.completed,0,0)==0){Interlocked.Increment(ref active.references);return new SharedScope(active);}
             active=new LoadingNotice(control,text);return active;
         }
-        public void Dispose(){Interlocked.Exchange(ref completed,1);delay.Dispose();if(object.ReferenceEquals(active,this))active=null;}
+        internal static LoadingNotice Current {get{return active;}}
+        internal bool Completed {get{return Interlocked.CompareExchange(ref completed,0,0)!=0;}}
+        public void Dispose(){if(Interlocked.Exchange(ref disposed,1)==0)Release();}
+        private void Release(){if(Interlocked.Decrement(ref references)>0)return;Interlocked.Exchange(ref completed,1);delay.Dispose();if(object.ReferenceEquals(active,this))active=null;}
+        private sealed class SharedScope : IDisposable {
+            private LoadingNotice owner;internal SharedScope(LoadingNotice value){owner=value;}
+            public void Dispose(){var value=Interlocked.Exchange(ref owner,null);if(value!=null)value.Release();}
+        }
         private void Display() {
             if(Interlocked.CompareExchange(ref completed,0,0)!=0)return;
             try {
@@ -60,12 +69,10 @@ namespace Byx.PowerPointTools
             protected override void OnPaint(PaintEventArgs e) {
                 base.OnPaint(e);e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using(var pen=new Pen(EditorStyle.Line))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
-                for(int n=0;n<12;n++) {
-                    double angle=n*Math.PI/6;int alpha=45+((n+12-phase)%12)*18;
-                    using(var brush=new SolidBrush(Color.FromArgb(alpha,EditorStyle.Accent)))e.Graphics.FillEllipse(brush,25+(float)Math.Cos(angle)*11,28+(float)Math.Sin(angle)*11,4,4);
-                }
+                using(var track=new Pen(EditorStyle.Line,3))e.Graphics.DrawEllipse(track,17,19,24,24);
+                using(var arc=new Pen(EditorStyle.Accent,3)){arc.StartCap=System.Drawing.Drawing2D.LineCap.Round;arc.EndCap=System.Drawing.Drawing2D.LineCap.Round;e.Graphics.DrawArc(arc,17,19,24,24,phase*30,260);}
                 TextRenderer.DrawText(e.Graphics,caption,Font,new Rectangle(54,12,Width-64,23),EditorStyle.Ink,TextFormatFlags.EndEllipsis);
-                TextRenderer.DrawText(e.Graphics,"처리 중입니다…",Font,new Rectangle(54,35,Width-64,20),EditorStyle.Muted);
+                TextRenderer.DrawText(e.Graphics,"로딩 중 · 잠시만 기다려 주세요",Font,new Rectangle(54,35,Width-64,20),EditorStyle.Muted);
             }
             protected override void Dispose(bool disposing){if(disposing)Font.Dispose();base.Dispose(disposing);}
         }

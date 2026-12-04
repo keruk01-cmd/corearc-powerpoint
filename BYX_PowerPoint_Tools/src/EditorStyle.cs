@@ -2,6 +2,8 @@ using System.Drawing;
 using System.Windows.Forms;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.IO;
 
 namespace Byx.PowerPointTools
 {
@@ -21,6 +23,23 @@ namespace Byx.PowerPointTools
         private readonly Panel body = new Panel { Dock=DockStyle.Fill };
         private readonly List<Control> pages = new List<Control>();
         private readonly List<Button> buttons = new List<Button>();
+        private readonly List<int> order = new List<int>();
+        internal event EventHandler OrderChanged;
+        internal int[] Order { get { return order.ToArray(); } }
+        internal void SetOrder(IEnumerable<int> values) {
+            var requested=values.ToArray();
+            if(requested.Length!=pages.Count || requested.Distinct().Count()!=pages.Count || requested.Any(x=>x<0 || x>=pages.Count))return;
+            order.Clear();order.AddRange(requested);
+            navigation.SuspendLayout();
+            for(int i=0;i<order.Count;i++)navigation.SetColumn(buttons[order[i]],i);
+            navigation.ResumeLayout();
+        }
+        internal void SelectPosition(int position) {if(position>=0 && position<order.Count)SelectedIndex=order[position];}
+        internal void MovePage(int logicalIndex,int position) {
+            if(!order.Contains(logicalIndex) || position<0 || position>=order.Count)return;
+            var next=new List<int>(order);next.Remove(logicalIndex);next.Insert(position,logicalIndex);SetOrder(next);
+            if(OrderChanged!=null)OrderChanged(this,EventArgs.Empty);
+        }
         private int selected;
         internal event EventHandler SelectedIndexChanged;
         internal event EventHandler PageActivated;
@@ -38,7 +57,7 @@ namespace Byx.PowerPointTools
             }
         }
         internal void AddPage(Control page) {
-            int index=pages.Count;pages.Add(page);body.Controls.Add(page);
+            int index=pages.Count;pages.Add(page);order.Add(index);body.Controls.Add(page);
             navigation.ColumnCount=pages.Count;navigation.ColumnStyles.Clear();
             for(int i=0;i<pages.Count;i++)navigation.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/pages.Count));
             var button=new Button {Text=page.Text,Dock=DockStyle.Fill,Margin=new Padding(0),FlatStyle=FlatStyle.Flat,
@@ -50,8 +69,17 @@ namespace Byx.PowerPointTools
                 if(selected==index)using(var brush=new SolidBrush(EditorStyle.Accent))e.Graphics.FillRectangle(brush,12,button.Height-3,Math.Max(0,button.Width-24),3);
             };
             button.KeyDown+=delegate(object sender,KeyEventArgs e) {
-                if(e.KeyCode==Keys.Left || e.KeyCode==Keys.Right){SelectedIndex=(selected+(e.KeyCode==Keys.Right?1:pages.Count-1))%pages.Count;buttons[selected].Focus();e.Handled=true;}
+                if(e.KeyCode==Keys.Left || e.KeyCode==Keys.Right){SelectPosition((order.IndexOf(selected)+(e.KeyCode==Keys.Right?1:pages.Count-1))%pages.Count);buttons[selected].Focus();e.Handled=true;}
             };
+            Point dragStart=Point.Empty;
+            button.AllowDrop=true;
+            button.MouseDown+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Left)dragStart=e.Location;};
+            button.MouseMove+=delegate(object sender,MouseEventArgs e){
+                if(e.Button==MouseButtons.Left && (Math.Abs(e.X-dragStart.X)>SystemInformation.DragSize.Width || Math.Abs(e.Y-dragStart.Y)>SystemInformation.DragSize.Height))
+                    button.DoDragDrop(button,DragDropEffects.Move);
+            };
+            button.DragEnter+=delegate(object sender,DragEventArgs e){var source=e.Data.GetData(typeof(Button)) as Button;e.Effect=buttons.Contains(source)?DragDropEffects.Move:DragDropEffects.None;};
+            button.DragDrop+=delegate(object sender,DragEventArgs e){var source=e.Data.GetData(typeof(Button)) as Button;if(buttons.Contains(source))MovePage(buttons.IndexOf(source),order.IndexOf(index));};
             buttons.Add(button);navigation.Controls.Add(button,index,0);RefreshPages();
         }
         private void RefreshPages() {
@@ -66,7 +94,7 @@ namespace Byx.PowerPointTools
         }
         protected override bool ProcessCmdKey(ref Message msg,Keys keyData) {
             if(keyData==(Keys.Control|Keys.Tab) || keyData==(Keys.Control|Keys.Shift|Keys.Tab)) {
-                SelectedIndex=(selected+((keyData&Keys.Shift)!=0?pages.Count-1:1))%pages.Count;buttons[selected].Focus();return true;
+                SelectPosition((order.IndexOf(selected)+((keyData&Keys.Shift)!=0?pages.Count-1:1))%pages.Count);buttons[selected].Focus();return true;
             }
             return base.ProcessCmdKey(ref msg,keyData);
         }

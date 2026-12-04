@@ -13,6 +13,8 @@ internal static class FeatureCheck
         var library = new SymbolLibrary(Path.Combine(args[0], "library"));
         Check(!PowerPointSession.ContentMatches(null,"ABC") && !PowerPointSession.ContentMatches("ABC",null) && !PowerPointSession.ContentMatches("ABC","DEF") && PowerPointSession.ContentMatches("ABC","abc"),"image refresh fails closed for missing or changed content baselines");
         var entries = library.Read().ToList();
+        SymbolLibrary.PrepareDisplayHashes(entries);library.SaveCatalog(entries);
+        Check(library.Read().All(x=>x.Kind!="icon" || x.DisplayHash!=null),"cached catalog preserves duplicate-detection hashes");
         Check(entries.Count == 9104, "existing 1394 assets plus 7710 complete line-pack entries found");
         Check(entries.Count(x=>x.Style=="tabler")==5528 && entries.Count(x=>x.Style=="lucide")==2182,"both expanded icon packs installed completely (over ten times each)");
         foreach(string style in new[]{"tabler","lucide"}) {

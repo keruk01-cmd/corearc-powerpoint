@@ -18,15 +18,15 @@ namespace Byx.PowerPointTools
         private static readonly Color Accent = EditorStyle.Accent;
         private readonly RowStyle statusRow = new RowStyle(SizeType.Absolute, 30);
         private readonly NavigationTabs tabs = new NavigationTabs();
-        private readonly NavigationTabs managementTabs = new NavigationTabs { Dock=DockStyle.Fill };
         // Preserve the public/ribbon tab IDs while sharing one management page.
-        private int ActiveTab { get { return tabs.SelectedIndex==0 ? 1-managementTabs.SelectedIndex : tabs.SelectedIndex+1; } }
+        private int ActiveTab { get { return tabs.SelectedIndex+1; } }
         private sealed class BufferedListView : ListView { internal BufferedListView() { DoubleBuffered = true; } }
         private readonly ListView locks = new BufferedListView(), images = new BufferedListView(), symbols = new BufferedListView();
         private readonly Label status = new Label(), imagePath = new Label();
         private readonly ThinProgress refreshProgress = new ThinProgress { Dock = DockStyle.Bottom, Height = 4, Visible = false };
         private readonly CheckBox automatic = new CheckBox();
         private readonly ComboBox paths = new ComboBox();
+        private Button imageLockToggle;
         private readonly PictureBox preview = new PictureBox();
         private readonly ToolTip tips = new ToolTip();
         private readonly SymbolLibrary library;
@@ -58,20 +58,17 @@ namespace Byx.PowerPointTools
             frame.RowStyles.Add(statusRow);
             frame.Padding = new Padding(8, 8, 8, 4);
             tabs.Dock = DockStyle.Fill;
-            managementTabs.AddPage(Page("이미지 관리", ImagePage()));
-            managementTabs.AddPage(Page("잠금 관리", LockPage()));
-            managementTabs.SelectedIndex=0;
-            tabs.AddPage(Page("이미지·잠금", managementTabs));
+            // Keep the legacy lock list initialized for ribbon compatibility; all visible controls are unified.
+            SetupList(locks, true, "미리보기", "슬라이드 · 개체", "잠금 방식");
+            SetupContextMenu(locks, true);
+            locks.Visible=false;
+            tabs.AddPage(Page("이미지", ImagePage()));
             tabs.AddPage(Page("심볼", SymbolPage()));
             tabs.AddPage(Page("양식", TemplatePage()));
             tabs.AddPage(Page("블록", BlockPage()));
             EventHandler tabChanged = delegate(object sender,EventArgs e)
             {
                 if(showingTab)return;
-                if(sender==tabs && tabs.SelectedIndex==0) {
-                    showingTab=true;
-                    try{managementTabs.SelectedIndex=0;}finally{showingTab=false;}
-                }
                 if (session != null) session.Tab = ActiveTab;
                 if (ActiveTab <= 1) Run(delegate { RefreshState(false); LoadNextThumbnail(); });
                 if (ActiveTab == 2) Run(EnsureLibrary);
@@ -79,8 +76,8 @@ namespace Byx.PowerPointTools
                 if (ActiveTab == 4) Run(RefreshBlocks);
             };
             tabs.SelectedIndexChanged += tabChanged;
-            tabs.PageActivated+=delegate{if(tabs.SelectedIndex==0 && ActiveTab!=1)ShowTab(1);};
-            managementTabs.SelectedIndexChanged += tabChanged;
+            try { string file=Path.Combine(PowerPointSession.Home,"tab-order.txt");if(File.Exists(file))tabs.SetOrder(File.ReadAllText(file).Split(',').Select(int.Parse)); }catch(Exception error){PowerPointSession.Log(error);}
+            tabs.OrderChanged+=delegate {try{Directory.CreateDirectory(PowerPointSession.Home);File.WriteAllText(Path.Combine(PowerPointSession.Home,"tab-order.txt"),string.Join(",",tabs.Order));}catch(Exception error){PowerPointSession.Log(error);}};
             frame.Controls.Add(tabs, 0, 0);
             status.Dock = DockStyle.Fill;
             status.TextAlign = ContentAlignment.MiddleLeft;
@@ -102,6 +99,8 @@ namespace Byx.PowerPointTools
                 symbolThumbs.Dispose(); templateThumbs.Dispose();
                 libraryThumbnailTimer.Dispose();
                 if(sourcePopup!=null)sourcePopup.Dispose();
+                if(libraryLoadingNotice!=null)libraryLoadingNotice.Dispose();
+                locks.Dispose();symbolCategory.Dispose();symbolStyle.Dispose();
             };
         }
 
@@ -133,14 +132,16 @@ namespace Byx.PowerPointTools
 
         internal void ShowTab(int index)
         {
+            index=Math.Max(1,index);
             showingTab=true;
-            try {if(index<=1)managementTabs.SelectedIndex=1-index;tabs.SelectedIndex = index<=1?0:index-1;if(session!=null)session.Tab=index;}finally{showingTab=false;}
+            try {tabs.SelectedIndex=index-1;if(session!=null)session.Tab=index;}finally{showingTab=false;}
             // SelectedIndexChanged may not fire before the native tab handle exists.
             if (session != null && index == 2) EnsureLibrary();
             if (session != null && index == 3) EnsureTemplates();
             if (session != null && index == 4) RefreshBlocks();
             if (session != null && index <= 1) RefreshState(false);
         }
+        internal void ShowTabPosition(int position) {if(position>=0 && position<tabs.Order.Length)ShowTab(tabs.Order[position]+1);}
 
         private void ShowStatus(string value)
         {
@@ -186,7 +187,7 @@ namespace Byx.PowerPointTools
                 if(e.Control && e.KeyCode==Keys.A){rebuilding=true;try{foreach(ListViewItem row in images.Items)row.Selected=true;}finally{rebuilding=false;}e.Handled=true;e.SuppressKeyPress=true;}
                 if(e.KeyCode==Keys.F2){e.Handled=true;e.SuppressKeyPress=true;Run(RenameSelectedImage);}
             };
-            images.ItemActivate+=delegate{var entry=SelectedImage();if(entry!=null)Run(delegate{session.Navigate(entry,true);});};
+            images.ItemActivate+=delegate{NavigateListedImage();};
             SetupContextMenu(images, false);
             images.ShowGroups = false;
             images.AllowDrop=true;
@@ -194,12 +195,13 @@ namespace Byx.PowerPointTools
             images.DragDrop+=delegate(object sender,DragEventArgs e) {
                 if(!AcceptImageDrop(e.Data))return;
                 var files=(string[])e.Data.GetData(DataFormats.FileDrop);
-                Run(delegate {foreach(string file in files)session.InsertManaged(file,paths.SelectedIndex==0);RefreshState(true);});
+                Run(delegate {using(LoadingNotice.Begin(this,"이미지 삽입 중")){using(session.BeginImageListUpdate())foreach(string file in files)session.InsertManaged(file,paths.SelectedIndex==0);RefreshAfterImageChange();}});
             };
             images.SelectedIndexChanged += delegate
             {
                 var entry = SelectedImage();
                 UpdateImagePath(entry);
+                UpdateImageLockToggle();
             };
             var page = Table();
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
@@ -208,7 +210,7 @@ namespace Byx.PowerPointTools
             page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, 80));
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-            page.Controls.Add(Section("이미지 관리", "원본 연결부터 비율에 맞춘 교체까지."),0,0);
+            page.Controls.Add(Section("이미지", "다중 선택으로 교체 · 잠금 · 잠금 해제"),0,0);
             page.Controls.Add(Buttons(Button("새 이미지 삽입", InsertManaged, true),Button("목록 새로고침",RefreshImageList,false),
                 MoreButton(new[]{"원본 변경 반영…", "연결 해제", "필터 원본 복원", "원본 폴더 복구…", "관련 이미지 갱신 결과…", "연결 설정 표시 / 숨기기"},
                     new Action[]{RefreshSelectedImages,Detach,RestoreFilter,RepairSourceFolder,ShowRelatedImageReport,
@@ -236,8 +238,13 @@ namespace Byx.PowerPointTools
             imagePath.Padding = new Padding(10, 6, 10, 6);
             imagePath.Margin = new Padding(0, 8, 0, 4);
             page.Controls.Add(imagePath, 0, 4);
-            page.Controls.Add(Buttons(Button("이미지 교체…", ReplaceSelectedImage, true),
-                Button("필터 편집…", OpenFilters, false),Button("폴더",OpenSourceFolder,false)), 0, 5);
+            page.RowStyles[5].Height=80;
+            var imageActions=new FlowLayoutPanel {Dock=DockStyle.Fill,WrapContents=true};
+            imageLockToggle=Button("잠금",ToggleListedImageLock,false);
+            imageActions.Controls.AddRange(new Control[]{Button("이미지 교체…", ReplaceSelectedImage, true),
+                imageLockToggle,
+                Button("필터 편집…", OpenFilters, false),Button("폴더",OpenSourceFolder,false)});
+            page.Controls.Add(imageActions,0,5);
             imagePath.Click+=delegate {Run(ShowSourceDetails);};
             imagePath.Cursor=Cursors.Hand;
             UpdateImagePath(null);
@@ -292,12 +299,13 @@ namespace Byx.PowerPointTools
             tips.SetToolTip(symbolSearch, "이름·한글·영문 키워드 검색");
             symbolSearch.TextChanged += delegate { if(symbolSearch.Focused){searchDelay.Stop();searchDelay.Start();}else FilterLibrary(); };
             symbolCategory.SelectedIndexChanged += delegate { FilterLibrary(); };
-            page.Controls.Add(Buttons(symbolCategory,symbolStyle,symbolSearch), 0, 1);
+            symbolSearch.Width=180;
+            page.Controls.Add(Buttons(Button("필터…",ShowSymbolFilters,false),symbolSearch), 0, 1);
             symbols.SmallImageList = symbolThumbs;
             page.Controls.Add(symbolColor,0,2);
             page.Controls.Add(badgeOptions,0,3);
             page.Controls.Add(backgroundOptions,0,4);
-            page.Controls.Add(symbols, 0, 5);
+            page.Controls.Add(PagedSymbols(), 0, 5);
             page.Controls.Add(preview, 0, 6);
             page.Controls.Add(Buttons(Button("삽입", InsertSymbol, true),
                 MoreButton(new[]{"선택 개체 추가", "JPG·PNG 추가", "삭제", "새로고침", "폴더 열기"},
@@ -414,7 +422,7 @@ namespace Byx.PowerPointTools
         internal void RefreshState(bool force)
         {
             if(session==null || IsDisposed || (!force && (!Visible || ActiveTab>=2)))return;
-            using(force ? LoadingNotice.Begin(this,"이미지·잠금 목록 확인") : null)RefreshStateCore(force);
+            using(LoadingNotice.Begin(this,"이미지 목록 불러오는 중"))RefreshStateCore(force);
         }
         private void RefreshImageList() {
             if(session==null)return;
@@ -434,7 +442,7 @@ namespace Byx.PowerPointTools
             if (!Visible && !force) return;
             if (automatic.Checked != session.Auto) automatic.Checked = session.Auto;
             IList<ShapeEntry> entries = saved;
-            var pictures = entries.Where(x => x.Picture)
+            var pictures = entries.Where(x => x.Picture || x.Locked)
                 .Select(x => new { Entry = x, State = session.SourceStatus(deck, x) }).ToList();
             var locked = entries.Where(x => x.Locked).ToList();
             string structure = string.Join("\n", entries.Select(x => x.Key + "|" + x.Name + "|" + x.Source + "|" + x.SlideNumber + "|" + x.Locked));
@@ -494,6 +502,7 @@ namespace Byx.PowerPointTools
                 rebuilding = false;
             }
             UpdateImagePath(SelectedImage());
+            UpdateImageLockToggle();
             selectionStamp = null; SyncSelection();
         }
 
@@ -591,13 +600,49 @@ namespace Byx.PowerPointTools
         {
             Run(delegate { session.LockSelection(); RefreshState(true); LoadNextThumbnail(); });
         }
+        private void LockListedImages()
+        {
+            var entries=images.SelectedItems.Cast<ListViewItem>().Select(x=>(ShapeEntry)x.Tag).Where(x=>!x.Locked).ToList();
+            if(entries.Count==0)throw new InvalidOperationException("목록에서 잠글 이미지를 선택하세요.");
+            foreach(var entry in entries) {
+                session.Navigate(entry,true);
+                if(!session.SelectedPictureKeys().Contains(entry.Key))throw new InvalidOperationException(entry.Name+": 그림을 선택할 수 없습니다.");
+                session.LockSelection();
+            }
+            RefreshState(true);
+        }
+        private void NavigateListedImage() {
+            var entry=images.FocusedItem==null?SelectedImage():(ShapeEntry)images.FocusedItem.Tag;
+            if(entry==null)return;
+            Run(delegate {session.Navigate(entry,true);if(entry.Locked)ShowStatus("잠긴 이미지입니다. 잠금을 해제하면 선택할 수 있습니다.");});
+        }
+        private void UpdateImageLockToggle() {
+            if(imageLockToggle==null)return;
+            var selected=images.SelectedItems.Cast<ListViewItem>().Select(x=>(ShapeEntry)x.Tag).ToList();
+            imageLockToggle.Enabled=selected.Count>0;
+            imageLockToggle.Text=selected.Count>0 && selected.All(x=>x.Locked)?"잠금 해제":"잠금";
+        }
+        private void ToggleListedImageLock() {
+            var selected=images.SelectedItems.Cast<ListViewItem>().Select(x=>(ShapeEntry)x.Tag).ToList();
+            if(selected.Count==0)return;
+            using(LoadingNotice.Begin(this,"이미지 잠금 변경 중")) {
+                if(selected.All(x=>x.Locked))UnlockListedImages();else LockListedImages();
+            }
+            UpdateImageLockToggle();
+        }
+        private void UnlockListedImages()
+        {
+            var entries=images.SelectedItems.Cast<ListViewItem>().Select(x=>(ShapeEntry)x.Tag).Where(x=>x.Locked).ToList();
+            if(entries.Count==0)throw new InvalidOperationException("목록에서 잠금 해제할 개체를 선택하세요.");
+            UnlockEntries(entries);RefreshState(true);
+        }
 
         internal void UnlockSelected(bool shortcut)
         {
             Run(delegate
             {
                 RefreshState(true);
-                var entries = locks.SelectedItems.Cast<ListViewItem>().Select(x => (ShapeEntry)x.Tag).ToList();
+                var entries = images.SelectedItems.Cast<ListViewItem>().Select(x => (ShapeEntry)x.Tag).Where(x=>x.Locked).ToList();
                 if (entries.Count == 0 && shortcut)
                 {
                     int slide = session.CurrentSlideId();
@@ -609,8 +654,8 @@ namespace Byx.PowerPointTools
                 }
                 if (entries.Count == 0)
                 {
-                    locks.Focus();
-                    session.Say("잠금 목록에서 해제할 개체를 선택하세요.");
+                    images.Focus();
+                    session.Say("이미지 목록에서 해제할 개체를 선택하세요.");
                     return;
                 }
                 UnlockEntries(entries);
@@ -652,6 +697,8 @@ namespace Byx.PowerPointTools
         private void SetSymbolSpacing(){SendMessage(symbols.Handle,0x1035,IntPtr.Zero,new IntPtr(90|(100<<16)));}
         private void ReplaceSelectedImage()
         {
+            if(images.SelectedItems.Count>1){ReplaceSelectedImagesBatch();return;}
+            if(images.SelectedItems.Count==1){var entry=(ShapeEntry)images.SelectedItems[0].Tag;WithImage(path=>session.Connect(entry.Key,path,paths.SelectedIndex==0));return;}
             var keys=session.SelectedPictureKeys();
             string key=keys.Count==1?keys.First():null;
             if(key==null){var entry=SelectedImage();if(entry!=null)key=entry.Key;}
@@ -722,7 +769,8 @@ namespace Byx.PowerPointTools
             if (isLock) {
                 add("잠금 해제", () => UnlockEntries(list.SelectedItems.Cast<ListViewItem>().Select(x => (ShapeEntry)x.Tag).ToList()));
             } else {
-                add("이미지 교체…", Relink);
+                add("이미지 교체…", ReplaceSelectedImage);
+                add("이미지 일괄 교체…", ReplaceSelectedImagesBatch);
                 add("갱신",RefreshSelectedImages);
                 add("이미지 필터…", () => OpenFiltersFor(selectedEntry()));
                 add("필터 원본 복원", () => session.RestoreFilter(selectedEntry().Key));
@@ -731,11 +779,7 @@ namespace Byx.PowerPointTools
                 add("원본 경로 보기…",ShowSourceDetails);
                 add("연결 경로 편집…",()=>EditSourcePath(selectedEntry()));
                 add("원본 폴더 복구…",RepairSourceFolder);
-                add("빠른 잠금", () => {
-                    var entry = selectedEntry(); session.Navigate(entry, true);
-                    if (!session.SelectedPictureKeys().Contains(entry.Key)) throw new InvalidOperationException("그림을 선택할 수 없습니다. 잠금 또는 그룹 상태를 확인하세요.");
-                    session.LockSelection();
-                });
+                add("빠른 잠금", LockListedImages);
                 add("잠금 해제",()=>UnlockEntries(list.SelectedItems.Cast<ListViewItem>().Select(x=>(ShapeEntry)x.Tag).Where(x=>x.Locked).ToList()));
             }
             add(isLock?"이름 변경…":"그림 이름 변경…", () => RenameEntry(selectedEntry()));
@@ -746,12 +790,14 @@ namespace Byx.PowerPointTools
                 var entry = selectedEntry();
                 foreach (ToolStripItem item in menu.Items) {
                     item.Enabled = true;
-                    if(item.Text=="빠른 잠금")item.Visible=!entry.Locked;
-                    if(item.Text=="잠금 해제")item.Visible=entry.Locked;
+                    if(item.Text=="이미지 일괄 교체…")item.Enabled=list.SelectedItems.Cast<ListViewItem>().All(x=>{var p=(ShapeEntry)x.Tag;return p.EditablePicture && !p.Locked;});
+                    if(item.Text=="빠른 잠금")item.Visible=list.SelectedItems.Cast<ListViewItem>().Any(x=>!((ShapeEntry)x.Tag).Locked);
+                    if(item.Text=="잠금 해제")item.Visible=list.SelectedItems.Cast<ListViewItem>().Any(x=>((ShapeEntry)x.Tag).Locked);
                     if (item.Text == "이름 변경…" || item.Text == "그림 이름 변경…") item.Enabled = !entry.PackageLocked && list.SelectedItems.Count == 1;
                     if (item.Text == "이미지 교체…" || item.Text == "이미지 필터…" || item.Text == "빠른 잠금") item.Enabled = entry.EditablePicture && !entry.Locked;
                     if (item.Text == "갱신") item.Enabled = list.SelectedItems.Cast<ListViewItem>().Any(x=>{var p=(ShapeEntry)x.Tag;return p.EditablePicture && !p.Locked && !p.Filtered && p.Source!=null;});
-                    if(item.Text=="이미지 교체…" || item.Text=="이미지 필터…" || item.Text=="필터 원본 복원" || item.Text=="원본 폴더 복구…")item.Enabled &= list.SelectedItems.Count==1;
+                    if(item.Text=="이미지 교체…")item.Enabled=list.SelectedItems.Cast<ListViewItem>().All(x=>{var p=(ShapeEntry)x.Tag;return p.Picture && p.EditablePicture && !p.Locked;});
+                    if(item.Text=="이미지 필터…" || item.Text=="필터 원본 복원" || item.Text=="원본 폴더 복구…")item.Enabled &= list.SelectedItems.Count==1;
                     if (item.Text == "필터 원본 복원") item.Enabled = entry.Filtered && entry.EditablePicture && !entry.Locked;
                     if (item.Text == "연결 해제") item.Enabled = entry.Source != null && !entry.Locked;
                     if (item.Text == "원본 폴더 열기" || item.Text == "원본 경로 보기…")item.Enabled=entry.Source!=null;
@@ -768,7 +814,14 @@ namespace Byx.PowerPointTools
             // Leave the menu/file-dialog callback before asking Office to enable
             // its picture command; the modal owner is re-enabled on this return.
             BeginInvoke((MethodInvoker)delegate {
-                Run(delegate {using(LoadingNotice.Begin(this,"이미지 처리"))action(path);RefreshImageList();});
+                Run(delegate {
+                    var watch=System.Diagnostics.Stopwatch.StartNew();
+                    using(LoadingNotice.Begin(this,"이미지 반영 중")) {
+                        using(session.BeginImageListUpdate())action(path);
+                        RefreshAfterImageChange();
+                    }
+                    ShowStatus("이미지 반영 완료 · "+watch.Elapsed.TotalSeconds.ToString("0.0")+"초");
+                });
             });
         }
 
@@ -778,12 +831,13 @@ namespace Byx.PowerPointTools
             libraryReading=true;loadingLibrary=true;symbols.Enabled=false;
             ShowStatus("심볼 목록을 불러오는 중입니다…");
             var handle=Handle;
+            libraryLoadingNotice=LoadingNotice.Begin(this,"심볼 목록 불러오는 중");
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                 IList<SymbolItem> items=null;Exception failure=null;
-                try{items=library.Read().ToList();SymbolLibrary.PrepareDisplayHashes(items);}catch(Exception error){failure=error;}
+                try{items=library.Read().ToList();SymbolLibrary.PrepareDisplayHashes(items);library.SaveCatalog(items);}catch(Exception error){failure=error;}
                 if(IsDisposed || Disposing || !IsHandleCreated)return;
                 try {BeginInvoke((MethodInvoker)delegate {
-                    libraryReading=false;if(IsDisposed || Disposing)return;
+                    libraryReading=false;if(libraryLoadingNotice!=null){libraryLoadingNotice.Dispose();libraryLoadingNotice=null;}if(IsDisposed || Disposing)return;
                     loadingLibrary=false;symbols.Enabled=true;
                     if(libraryReloadRequested){libraryReloadRequested=false;ReloadLibrary();return;}
                     try {
@@ -794,6 +848,7 @@ namespace Byx.PowerPointTools
             });
         }
         private bool libraryReading;
+        private IDisposable libraryLoadingNotice;
         private bool libraryReloadRequested;
         private bool libraryLoaded;
         private string libraryFilterStamp;
@@ -819,21 +874,9 @@ namespace Byx.PowerPointTools
             string filterStamp=symbolStyle.SelectedIndex+"|"+symbolCategory.SelectedItem+"|"+symbolSearch.Text;
             if(filterStamp==libraryFilterStamp)return;
             using(LoadingNotice.Begin(this,"심볼 검색")) {
-            var selected = SelectedSymbol();
-            symbols.BeginUpdate();
-            try
-            {
-                symbols.Items.Clear();
-                string style=SelectedIconStyle;
-                foreach (var entry in SymbolLibrary.DisplayItems(libraryItems.Where(x => (x.Kind!="icon" || x.Style==style) && SymbolLibrary.Matches(x, symbolCategory.SelectedItem as string, symbolSearch.Text)),symbolCategory.SelectedItem as string))
-                {
-                    var row = new ListViewItem(entry.Name) { Tag = entry, ToolTipText = entry.Name+" · "+entry.Category + " · " + entry.Keywords };
-                    if(symbolThumbs.Images.ContainsKey(entry.File))row.ImageKey=entry.File;
-                    symbols.Items.Add(row);
-                    row.Selected = selected != null && selected.File == entry.File;
-                }
-            }
-            finally { symbols.EndUpdate(); }
+            string style=SelectedIconStyle;
+            filteredSymbols=SymbolLibrary.DisplayItems(libraryItems.Where(x => (x.Kind!="icon" || x.Style==style) && SymbolLibrary.Matches(x, symbolCategory.SelectedItem as string, symbolSearch.Text)),symbolCategory.SelectedItem as string).ToList();
+            symbolPage=0;RenderSymbolPage();
             libraryFilterStamp=filterStamp;
             UpdatePreview();
             }
@@ -885,9 +928,11 @@ namespace Byx.PowerPointTools
             if (file == null) return;
             string name = AskName(Path.GetFileNameWithoutExtension(file));
             if (name == null) return;
-            var asset = ImageAsset.Read(file);
-            library.Put(name, "symbol." + asset.Extension,
-                (destination, unused) => File.WriteAllBytes(destination, asset.Bytes));
+            using(LoadingNotice.Begin(this,"이미지 심볼 추가 중")) {
+                var asset = ImageAsset.Read(file);
+                library.Put(name, "symbol." + asset.Extension,
+                    (destination, unused) => File.WriteAllBytes(destination, asset.Bytes));
+            }
             ReloadLibrary();
             session.Say("이미지 심볼을 추가했습니다.");
         }
@@ -920,6 +965,20 @@ namespace Byx.PowerPointTools
                 if(!thumbnails.Images.ContainsKey(key))
                     using(var source=thumbnails.Images[entry.Key])
                     using(var badge=ArtworkColor.RefreshBadge(source))thumbnails.Images.Add(key,badge);
+            }
+            if(entry.Locked) {
+                string baseKey=key;key+="|locked";
+                if(!thumbnails.Images.ContainsKey(key))using(var source=thumbnails.Images[baseKey])
+                using(var badge=new Bitmap(source)) {
+                    using(var g=Graphics.FromImage(badge)) {
+                        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        using(var background=new SolidBrush(EditorStyle.Accent))g.FillEllipse(background,72,40,23,23);
+                        using(var pen=new Pen(Color.White,2))g.DrawArc(pen,79,44,9,11,180,180);
+                        g.FillRectangle(Brushes.White,77,49,13,10);
+                        using(var pen=new Pen(EditorStyle.Accent,2))g.DrawLine(pen,83,52,83,56);
+                    }
+                    thumbnails.Images.Add(key,badge);
+                }
             }
             if(row.ImageKey!=key)row.ImageKey=key;
             row.ToolTipText=pending?entry.Name+" · 원본 파일이 변경되었습니다. 목록에서 선택하고 갱신하세요. Ctrl+A로 전체 선택할 수 있습니다.":entry.Source==null?entry.Name:ImageSource.Display(entry.Source);

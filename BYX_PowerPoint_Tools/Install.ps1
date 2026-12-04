@@ -103,9 +103,15 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Feature verification failed.' }
     if ($VerifyOnly) { exit 0 }
 
+    $catalogBuilder = Join-Path $temp 'CatalogCheck.exe'
+    & $compiler /nologo /codepage:65001 /langversion:5 /target:exe "/out:$catalogBuilder" @referenceArgs @sources (Join-Path $PSScriptRoot 'checks\CatalogCheck.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Library catalog builder could not be compiled.' }
+
     # PowerPoint may have started while compilation and verification were running.
     Wait-PowerPointExit
     Install-LibraryPack (Join-Path $PSScriptRoot 'assets-v2') (Join-Path $installRoot 'library')
+    & $catalogBuilder (Join-Path $installRoot 'library')
+    if ($LASTEXITCODE -ne 0) { throw 'Library catalog preparation failed.' }
     New-Item -ItemType Directory -Path $binaryRoot -Force | Out-Null
     $installed = Join-Path $binaryRoot 'BYX.PowerPointTools.dll'
     Copy-Item -LiteralPath $build -Destination $installed -Force

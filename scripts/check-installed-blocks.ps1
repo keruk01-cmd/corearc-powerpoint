@@ -36,6 +36,21 @@ try {
         if(!$passed){throw ('Installed add-in did not propagate: '+($texts -join ' | '))}
         Write-Output ('PASS installed automatic block propagation: '+$expected)
     }
+    $group.GroupItems.Item(2).Select(-1)
+    $app.CommandBars.ExecuteMso('Bold')
+    $app.ActiveWindow.Selection.Unselect()
+    foreach($operation in @('propagate','Undo','Redo')) {
+        if($operation -ne 'propagate'){$app.CommandBars.ExecuteMso($operation)}
+        $expectedBold=if($operation -eq 'Undo'){0}else{-1}
+        $passed=$false
+        for($attempt=0;$attempt -lt 20;$attempt++) {
+            Start-Sleep -Milliseconds 600
+            $values=@(for($j=1;$j -le $slide.Shapes.Count;$j++){$shape=$slide.Shapes.Item($j);if($shape.Type -eq 6){[int]$shape.GroupItems.Item(2).TextFrame.TextRange.Font.Bold}})
+            if($values.Count -eq 2 -and @($values | Where-Object {$_ -ne $expectedBold}).Count -eq 0){$passed=$true;break}
+        }
+        if(!$passed){throw ('Installed '+$operation+' failed: '+($values -join ','))}
+        Write-Output ('PASS installed native '+$operation+' restores all linked blocks')
+    }
     $doc.SaveCopyAs((Join-Path $output 'installed-blocks.pptx'),24)
     Write-Output $output
 } finally {

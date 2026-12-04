@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using Byx.PowerPointTools;
 
 [ComVisible(true),Guid("08FF4B06-4F38-4C1D-8054-9B74E82C3981"),InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
-public interface IInProcessCheck { [DispId(1)] string Check(string folder); [DispId(2)] string Verify(); [DispId(3)] string VerifySelection(); [DispId(4)] string VerifyGroupShortcuts(); }
+public interface IInProcessCheck { [DispId(1)] string Check(string folder); [DispId(2)] string Verify(); [DispId(3)] string VerifySelection(); [DispId(4)] string VerifyGroupShortcuts(); [DispId(5)] string BlockUndo(int step); [DispId(6)] string BlockFeatures(int step); }
 [ComVisible(true),Guid("08FF4B06-4F38-4C1D-8054-9B74E82C3982"),ProgId("COREARC.InProcessCheck"),ClassInterface(ClassInterfaceType.None),ComDefaultInterface(typeof(IInProcessCheck))]
 public class InProcessCheck : IInProcessCheck,IAddInLifecycle {
     private dynamic app;
@@ -15,9 +15,71 @@ public class InProcessCheck : IInProcessCheck,IAddInLifecycle {
     private PowerPointSession session;
     private string first,second,before,after,deck,output;
     private bool unmanaged;
+    public string BlockFeatures(int step) {
+        if(dispatcher.InvokeRequired)return (string)dispatcher.Invoke(new Func<int,string>(BlockFeatures),step);
+        try {
+            if(step==1) {
+                app.CommandBars.ExecuteMso("Undo");Pump();
+                if((int)doc.Slides.Item(2).Shapes.Count!=0 || (int)doc.Slides.Item(3).Shapes.Count!=0)throw new Exception("multi-slide copies did not undo together");
+                doc.Saved=-1;doc.Close();doc=null;return "PASS multi-slide copy one-step native Undo";
+            }
+            doc=app.Presentations.Add(-1);dynamic slide=doc.Slides.Add(1,12);doc.Slides.Add(2,12);doc.Slides.Add(3,12);app.ActiveWindow.View.GotoSlide(1);
+            dynamic a=slide.Shapes.AddShape(1,40,50,100,80),b=slide.Shapes.AddTextbox(1,50,60,60,30);b.TextFrame.TextRange.Text="block";
+            a.Select(-1);b.Select(0);session=new PowerPointSession((object)app);
+            var addin=new AddIn();typeof(AddIn).GetField("session",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(addin,session);
+            if(!addin.CreateBlockVisible(null) || addin.DetachBlockVisible(null))throw new Exception("ordinary multi-selection menu");
+            string key=session.CreateBlock("feature block");dynamic group=session.LiveShape(key);
+            if(addin.CreateBlockVisible(null) || !addin.DetachBlockVisible(null))throw new Exception("block menu");
+            group.GroupItems.Item(1).Select(-1);
+            bool rejected=false;try{session.CreateBlock("nested");}catch(InvalidOperationException){rejected=true;}
+            if(!rejected || session.CanCreateSelectedBlock())throw new Exception("nested block accepted");
+            dynamic normal=slide.Shapes.AddShape(1,350,200,90,60);group.Select(-1);normal.Select(0);
+            if(addin.CreateBlockVisible(null) || !addin.DetachBlockVisible(null))throw new Exception("mixed-selection menu");
+            session.DetachSelectedBlocks();
+            if(session.SelectedBlockKeys().Count!=0 || !addin.CreateBlockVisible(null))throw new Exception("mixed-selection detach changed ordinary object or kept block");
+            group.Select(-1);key=session.CreateBlock("copied block");normal.Select(0);
+            var plan=session.PrepareSlideCopy();
+            if(plan.Keys.Count!=2 || plan.Targets.Count!=2)throw new Exception("copy plan selection");
+            int copies=session.CopyToSlides(plan,plan.Targets.Select(x=>x.Id));if(copies!=4)throw new Exception("copy count");
+            for(int s=2;s<=3;s++) {
+                dynamic target=doc.Slides.Item(s);
+                if((int)target.Shapes.Count!=2 || (int)target.Shapes.Item(1).Type!=6)throw new Exception("editable group not retained");
+                if(Math.Abs((double)target.Shapes.Item(2).Left-350)>.1 || Math.Abs((double)target.Shapes.Item(2).Top-200)>.1)throw new Exception("copy placement changed");
+                if((string)target.Shapes.Item(1).Tags.Item(PowerPointSession.BlockIdTag)!=(string)group.Tags.Item(PowerPointSession.BlockIdTag))throw new Exception("block connection lost");
+            }
+            return "PASS context menus, mixed detach, nested block prevention, multi-slide editable copies and placement";
+        }catch(Exception error){if(doc!=null){doc.Saved=-1;doc.Close();doc=null;}return "FAIL "+error;}
+    }
+    public string BlockUndo(int step) {
+        if(dispatcher.InvokeRequired)return (string)dispatcher.Invoke(new Func<int,string>(BlockUndo),step);
+        try {
+            if(step==0) {
+                doc=app.Presentations.Add(-1);dynamic slide=doc.Slides.Add(1,12);
+                dynamic shape=slide.Shapes.AddTextbox(1,30,40,200,50);shape.TextFrame.TextRange.Text="before";shape.Select(-1);
+                session=new PowerPointSession((object)app);first=session.CreateBlock("Undo block");
+                dynamic copy=shape.Duplicate().Item(1);copy.Left=300;
+                dynamic other=doc.Slides.Add(2,12);shape.Copy();System.Threading.Thread.Sleep(150);other.Shapes.Paste();
+                app.ActiveWindow.View.GotoSlide(1);session.ReadBlocks();
+                return "READY";
+            }
+            if(step==1){session.LiveShape(first).Select(-1);app.CommandBars.ExecuteMso("Bold");return "EDITED";}
+            if(step==2){session.SynchronizeBlock(first,false);var records=(System.Collections.IEnumerable)typeof(PowerPointSession).GetField("blockUndoRecords",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(session);string info="";foreach(var r in records){foreach(var f in r.GetType().GetFields(System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)){var a=f.GetValue(r) as string[];info+=f.Name+"="+(a==null?f.GetValue(r):string.Join("/",a))+";";}}return "SYNCED "+info;}
+            if(step==3)session.PerformBlockUndo(false);
+            if(step==4)session.PerformBlockUndo(true);
+            if(step==5)session.CheckBlocksAutomatically();
+            if(step==6)app.CommandBars.ExecuteMso("Undo");
+            if(step==7){session.LiveShape(first).Select(-1);app.CommandBars.ExecuteMso("Italic");return "EDITED unrelated formatting";}
+            if(step==8)session.PerformBlockUndo(false);
+            Pump();
+            if(step==8 && ((int)session.LiveShape(first).TextFrame.TextRange.Font.Italic!=0 || (int)session.LiveShape(first).TextFrame.TextRange.Font.Bold!=-1))throw new Exception("Undo consumed unrelated block edit");
+            string state="";for(int s=1;s<=(int)doc.Slides.Count;s++)for(int i=1;i<=(int)doc.Slides.Item(s).Shapes.Count;i++)state+=(string)doc.Slides.Item(s).Shapes.Item(i).TextFrame.TextRange.Text+":"+(int)doc.Slides.Item(s).Shapes.Item(i).TextFrame.TextRange.Font.Bold+",";
+            if(step==9){doc.Saved=-1;doc.Close();doc=null;}
+            return state+" keys="+string.Join("/",session.ReadBlocks().Select(x=>x.Key))+" hash="+(step==9?"":typeof(PowerPointSession).GetMethod("BlockHash",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(session,new object[]{first}))+" notice="+session.Notice;
+        }catch(Exception error){return "FAIL "+error;}
+    }
     private static void Pump() {var clock=System.Diagnostics.Stopwatch.StartNew();while(clock.ElapsedMilliseconds<500){System.Windows.Forms.Application.DoEvents();System.Threading.Thread.Sleep(10);}}
     public void OnConnection(object application,ConnectMode mode,object instance,ref Array custom){app=application;dispatcher=new System.Windows.Forms.Control();var handle=dispatcher.Handle;((dynamic)instance).Object=this;}
-    public void OnDisconnection(DisconnectMode mode,ref Array custom){}
+    public void OnDisconnection(DisconnectMode mode,ref Array custom){if(doc!=null){try{doc.Saved=-1;doc.Close();}catch{}doc=null;}}
     public void OnStartupComplete(ref Array custom){}
     public void OnBeginShutdown(ref Array custom){}
     public void OnAddInsUpdate(ref Array custom){}

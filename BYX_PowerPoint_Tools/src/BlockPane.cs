@@ -52,9 +52,9 @@ namespace Byx.PowerPointTools
                 blocks.Items.Clear();foreach(var entry in entries){var row=new ListViewItem(new[]{entry.Name+" · "+counts[entry.Id],entry.SlideNumber.ToString(),session.BlockStatus(entry.Id)}){Tag=entry,ToolTipText=session.BlockStatus(entry.Id)};blocks.Items.Add(row);row.Selected=entry.Key==key;}
             }finally{blocks.EndUpdate();}
         }
-        private void RefreshBlocksNow(){session.ReadBlocks();blockStamp=null;RefreshBlocks();}
+        private void RefreshBlocksNow(){using(LoadingNotice.Begin(this,"블록 목록 불러오는 중")){session.ReadBlocks();blockStamp=null;RefreshBlocks();}}
         internal void CreateSelectedBlock() {
-            session.CreateBlock(null);ShowTab(4);RefreshBlocks();
+            using(LoadingNotice.Begin(this,"연결 블록 만드는 중")){session.CreateBlock(null);ShowTab(4);RefreshBlocks();}
         }
         private void NavigateBlock() {
             var entry=SelectedBlock();session.Navigate(new ShapeEntry{SlideId=entry.SlideId,ShapeId=entry.ShapeId,SlideNumber=entry.SlideNumber},true);

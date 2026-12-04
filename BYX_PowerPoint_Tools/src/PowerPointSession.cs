@@ -413,11 +413,14 @@ namespace Byx.PowerPointTools
             InvalidateLive();Say(entry.Filtered?"연결 경로를 저장했습니다. 필터 원본 복원 후 갱신할 수 있습니다.":"연결 경로를 저장했습니다. 갱신하면 새 원본이 반영됩니다.");
         }
 
-        public void Connect(string key, string pathToImage, bool relative)
+        public void Connect(string key, string pathToImage, bool relative, bool select = true)
         {
+            var watch=System.Diagnostics.Stopwatch.StartNew();LastImageVerificationMilliseconds=0;
+            Say("이미지 파일 읽는 중…");
             string path = RequireDeck(true);
             if (path == null) return;
             var asset = ImageAsset.Read(pathToImage);
+            LastImageReadMilliseconds=watch.ElapsedMilliseconds;
             string reference = ImageSource.Encode(path, pathToImage, relative);
             key=CurrentImageKey(key);
             dynamic slide=Window().Presentation.Slides.FindBySlideID(int.Parse(key.Split(':')[0]));
@@ -425,10 +428,16 @@ namespace Byx.PowerPointTools
             ScanShapes((object)slide.Shapes,(int)slide.SlideID,(int)slide.SlideIndex,true,selectedSlide);
             var entry=selectedSlide.FirstOrDefault(x=>x.Key==key);
             if(entry==null || !entry.EditablePicture || entry.Locked)throw new InvalidOperationException("잠금 해제된 그림 한 개를 선택하세요.");
-            ReplaceLivePicture(key, asset, reference, knownEntry:entry, replacementName: Path.GetFileNameWithoutExtension(pathToImage));
+            if(select){Window().Activate();Navigate(entry,false);}
+            Say("PPT 이미지 교체 중…");
+            ReplaceLivePicture(key, asset, reference, select:select, knownEntry:entry, replacementName: Path.GetFileNameWithoutExtension(pathToImage));
             InvalidateLive();
-            Say("그림을 교체했습니다. 문서를 다시 열지 않고 반영했습니다.");
+            LastImageTotalMilliseconds=watch.ElapsedMilliseconds;
+            Say("이미지 교체 완료 · "+watch.Elapsed.TotalSeconds.ToString("0.0")+"초");
         }
+        internal long LastImageReadMilliseconds {get;private set;}
+        internal long LastImageVerificationMilliseconds {get;private set;}
+        internal long LastImageTotalMilliseconds {get;private set;}
 
         public void InsertManaged(string pathToImage, bool relative)
         {
@@ -442,6 +451,7 @@ namespace Byx.PowerPointTools
             {
                 File.WriteAllBytes(snapshot, asset.Bytes);
                 picture = InsertPicture(snapshot, asset);
+                MarkImageListChange(CurrentSlideId());
                 picture.Name = Path.GetFileNameWithoutExtension(pathToImage);
                 picture.Tags.Add(ImageSource.SourceTag, reference);
                 picture.Tags.Add(ImageSource.HashTag, asset.Hash);
@@ -477,7 +487,8 @@ namespace Byx.PowerPointTools
         public string SourceStatus(string deck, ShapeEntry entry)
         {
             if(entry.ExternalEdit)return "PPT 편집 보존 · 이전 연결 차단";
-            if (entry.PackageLocked) return "선택 잠금 · 잠금 탭에서 해제";
+            if (entry.PackageLocked) return "완전 잠금 · 목록에서 해제";
+            if (entry.Locked) return "빠른 잠금 · 목록에서 해제";
             if (entry.Filtered) return "필터 적용 · 갱신 보류";
             if (entry.Source == null) return "포함 / 미관리";
             if (!entry.EditablePicture) return "상위 그룹 잠금 · 갱신 보류";
@@ -734,6 +745,7 @@ namespace Byx.PowerPointTools
             float scale = Math.Min(Math.Min(width * .55f / asset.Width, height * .55f / asset.Height), .75f);
             float w = asset.Width * scale, h = asset.Height * scale;
             dynamic shape = slide.Shapes.AddPicture(file, 0, -1, (width - w) * .5f, (height - h) * .5f, w, h);
+            shape.LockAspectRatio = -1;
             shape.Select(-1);
             return shape;
         }

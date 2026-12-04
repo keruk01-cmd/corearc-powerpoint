@@ -84,10 +84,12 @@ namespace Byx.PowerPointTools {
             }finally{if(temporary)TryDelete(snapshot);}
         }
         private void VerifyReplacementContent(string key,ImageAsset asset) {
+            var watch=System.Diagnostics.Stopwatch.StartNew();Say("새 그림의 포함 데이터 확인 중…");
             var parts=key.Split(':');
             var entry=new ShapeEntry{SlideId=int.Parse(parts[0]),ShapeId=int.Parse(parts[1]),Picture=true};
             ReadCurrentContentHashes(new[]{entry});
             if(!ContentMatches(asset.Hash,entry.ContentHash))throw new InvalidOperationException("새 그림의 내부 이미지 연결을 검증하지 못했습니다. 기존 그림을 보존합니다.");
+            LastImageVerificationMilliseconds+=watch.ElapsedMilliseconds;
         }
         private IList<ShapeEntry> SafeRefreshEntries(IList<ShapeEntry> requested) {
             var keys=requested==null?null:new HashSet<string>(requested.Select(x=>CurrentImageKey(x.Key)));

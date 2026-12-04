@@ -30,6 +30,7 @@ namespace Byx.PowerPointTools
             dynamic window=Window();object identity=window==null?null:(object)window.Presentation;
             if(object.Equals(identity,blockDocument))return;
             blockDocument=identity;watchedBlock=null;blockPending.Clear();blockNotices.Clear();blockPaused.Clear();blockSessionHashes.Clear();blockPlacements.Clear();BlockAuto=true;
+            blockUndoRecords.Clear();
             blockListCache.Clear();blockListScan=DateTime.MinValue;
         }
         internal IList<BlockEntry> ReadBlocks(bool force=true) {
@@ -87,6 +88,38 @@ namespace Byx.PowerPointTools
             }catch(System.Runtime.InteropServices.COMException){}catch(ArgumentException){}
             return null;
         }
+        internal IList<string> SelectedBlockKeys() {
+            var result=new List<string>();
+            if(!HasShapeSelection() && !HasTextSelection())return result;
+            dynamic range=SelectedRange(),slide=CurrentSlide();
+            var selected=new List<object>();for(int i=1;i<=(int)range.Count;i++)selected.Add((object)range.Item(i));
+            CollectSelectedBlocks((object)slide.Shapes,(int)slide.SlideID,selected,result);
+            return result.Distinct().ToList();
+        }
+        private static void CollectSelectedBlocks(object collection,int slideId,IList<object> selected,List<string> result) {
+            dynamic shapes=collection;
+            for(int i=1;i<=(int)shapes.Count;i++) {
+                dynamic shape=shapes.Item(i);
+                if(!string.IsNullOrEmpty(ReadTag((object)shape,BlockIdTag)) && selected.Any(x=>ContainsShapeId((object)shape,(int)((dynamic)x).Id) || ContainsShapeId(x,(int)shape.Id)))result.Add(slideId+":"+(int)shape.Id);
+                if((int)shape.Type==6)CollectSelectedBlocks((object)shape.GroupItems,slideId,selected,result);
+            }
+        }
+        internal bool CanCreateSelectedBlock() {
+            if(!HasShapeSelection() || HasTextSelection() || SelectedBlockKeys().Count>0)return false;
+            dynamic range=SelectedRange(),slide=CurrentSlide();
+            for(int i=1;i<=(int)range.Count;i++) {
+                dynamic shape=range.Item(i);bool top=false;
+                for(int j=1;j<=(int)slide.Shapes.Count;j++)if((int)slide.Shapes.Item(j).Id==(int)shape.Id){top=true;break;}
+                if(!top || ContainsLock((object)shape) || ContainsBlock((object)shape))return false;
+            }
+            return (int)range.Count>0;
+        }
+        internal void DetachSelectedBlocks() {
+            var keys=SelectedBlockKeys();if(keys.Count==0)throw new InvalidOperationException("해제할 블록을 선택하세요.");
+            foreach(string key in keys)if(ContainsLock((object)LiveShape(key)))throw new InvalidOperationException("잠금을 먼저 해제하세요.");
+            app.StartNewUndoEntry();foreach(string key in keys)DetachBlock(key);
+            Say(keys.Count+"개 블록 연결을 해제했습니다.");
+        }
         internal void ObserveBlockSelection() {
             if(!IsNormalEditing())return;EnsureBlockWindow();
             // Establish all siblings before the first edit, even with another pane
@@ -119,6 +152,7 @@ namespace Byx.PowerPointTools
         }
         internal string CreateBlock(string name) {
             EnsureBlockWindow();
+            if(SelectedBlockKeys().Count>0)throw new InvalidOperationException("블록 안에는 새 블록을 만들 수 없습니다. 기존 블록을 먼저 해제하세요.");
             dynamic range=SelectedRange(),slide=CurrentSlide();
             int count=(int)range.Count;
             if(count<1)throw new InvalidOperationException("블록으로 만들 개체를 선택해 주세요.");
@@ -224,6 +258,7 @@ namespace Byx.PowerPointTools
         }
         private void SynchronizeBlockCore(string key,bool force,Dictionary<string,string> replacements) {
             var entries=ReadBlocks();var source=entries.FirstOrDefault(x=>x.Key==key);if(source==null)return;
+            string beforeHash;blockSessionHashes.TryGetValue(key,out beforeHash);
             dynamic original=LiveShape(key);
             var sourcePlacement=ObserveBlockPlacement(key,false);
             RequireBlockSafe((object)original,(object)Window().Presentation.Slides.FindBySlideID(source.SlideId));
@@ -241,6 +276,7 @@ namespace Byx.PowerPointTools
                 }
             }
             int changed=0;
+            if(targets.Count>0)app.StartNewUndoEntry();
             if(targets.Count>0)using(var clipboard=targets.Any(x=>x.SlideId!=source.SlideId)?new ClipboardSnapshot():null) {
                 foreach(var entry in targets) {
                     dynamic target=LiveShape(entry.Key),slide=Window().Presentation.Slides.FindBySlideID(entry.SlideId),copy=null;
@@ -263,6 +299,7 @@ namespace Byx.PowerPointTools
             }
             original.Tags.Add(BlockHashTag,hash);blockSessionHashes[key]=hash;blockNotices.Remove(source.Id);blockPaused.Remove(key);
             StoreBlockPlacement(key,sourcePlacement);
+            RememberBlockUndo(key,beforeHash,hash,replacements,!force);
             if(changed>0)InvalidateLive();Say(changed+"개 연결 블록에 반영했습니다.");
         }
         internal void CheckBlocksAutomatically() {
